@@ -574,6 +574,13 @@ No Planner isso derruba a execução antes do primeiro YAML.
 
 ### P19 — Caminho pontuado não sobrevive a uma chave com ponto *(confirmado)*
 
+**Consertado (16/nov):** a remoção declarada resolve o caminho contra as chaves que
+o documento tem (`_locate`, `patcher.py`): junta segmentos, a junção mais longa
+primeiro, e recua quando o resto do caminho não resolve abaixo dela
+(`tests/unit/test_correction_removal.py`). O `where` do Reflector e do Validator
+continua na mesma notação; só é lido pelo modelo, e a remoção é o único lugar onde
+o código o resolve.
+
 A remoção declarada (`patcher.py:532`) faz `path.split(".")`. A chave de callback
 `{request.body#/notificationRecipientAddress}` (P15) se divide em
 `{request` + `body#/…}`, então nenhuma remoção dentro de um callback resolve: só

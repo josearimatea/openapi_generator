@@ -328,6 +328,30 @@ def _strip_report_keys(node: Any, _at: str = "", names: bool = False) -> List[st
     return dropped
 
 
+def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Dict[str, Any], str]]:
+    """The (parent, key) a dotted path names in the document, or None.
+
+    A dotted path cannot be split blindly on dots: keys may hold dots
+    themselves. A callback is keyed by a runtime expression such as
+    '{$request.body#/<field>}', which a split on '.' cuts in two, so no removal
+    inside a callback ever resolved. The segments are therefore matched against
+    the keys actually present, longest join first, backing off when the rest of
+    the path does not resolve below it.
+    """
+    if not isinstance(node, dict) or not segments:
+        return None
+    for end in range(len(segments), 0, -1):
+        key = ".".join(segments[:end])
+        if key not in node:
+            continue
+        if end == len(segments):
+            return node, key
+        found = _locate(node[key], segments[end:])
+        if found is not None:
+            return found
+    return None
+
+
 # Signals in a rule → the OpenAPI 3.0 section that governs what it produces.
 # Keys are the reference document's own headings, which is what the collection
 # is indexed on.
@@ -553,25 +577,20 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     if returned_components:
         merge(updated.setdefault("components", {}), returned_components, "components")
 
-    # Carry out the removals the model declared — and only those. A dotted path
-    # is walked segment by segment down to the parent, and the last segment is
-    # the key that goes: `a.b.c` removes `c` from `b`, never `b` from `a`.
+    # Carry out the removals the model declared — and only those. The dotted
+    # path is resolved against the document's own keys down to the parent, and
+    # the last key is the one that goes: `a.b.c` removes `c` from `b`, never `b`
+    # from `a`.
     #
     # A path that does not resolve is a disagreement between what the model says
     # it did and what the document holds, so it is logged rather than passed
     # over. Silence here would hide both a removal that did not happen and a
     # model describing edits it never made.
     for path in corrected.removed:
-        segments = [s for s in path.split(".") if s]
-        if not segments:
-            continue
-        parent: Any = updated
-        for segment in segments[:-1]:
-            parent = parent.get(segment) if isinstance(parent, dict) else None
-            if parent is None:
-                break
-        if isinstance(parent, dict) and segments[-1] in parent:
-            parent.pop(segments[-1])
+        found = _locate(updated, [s for s in path.split(".") if s])
+        if found is not None:
+            parent, key = found
+            parent.pop(key)
             logger.info(f"Patcher → removed {path}")
         else:
             logger.warning(
