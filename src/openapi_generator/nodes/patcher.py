@@ -56,6 +56,7 @@ from openapi_generator.config.settings import RULE_RESCUE_CONFIDENCE
 from openapi_generator.prompts.patcher_prompts import patcher_prompt
 from openapi_generator.schemas.operation import OperationFragment
 from openapi_generator.schemas.rule_types import format_for_prompt
+from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
 from openapi_generator.utils.parsers import normative_only
 from openapi_generator.utils.structured import invoke_structured
 
@@ -572,6 +573,14 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
             f"returned; dropped {len(stripped)} key(s): {', '.join(stripped)}"
         )
 
+    # What the correction put where OpenAPI 3.0 does not allow it stays out of
+    # the document and goes to the next review as a shape error.
+    shape_errors = (
+        check_paths_shape(returned_paths) + check_components_shape(returned_components)
+    )
+    for error in shape_errors:
+        logger.warning(f"Patcher → shape error at {error['where']}: {error['problem']}")
+
     if returned_paths:
         merge(updated.setdefault("paths", {}), returned_paths, "paths")
     if returned_components:
@@ -613,6 +622,7 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
         # Cleared so the next review starts from what the document now says.
         "validation_errors": [],
         "fragment_reflection": {},
+        "shape_errors": (state.get("shape_errors") or []) + shape_errors,
     }
     if target:
         try:

@@ -26,8 +26,10 @@ Three stages, each narrowing what the next has to think about:
      between operations. This is also where what to ADD and what to REMOVE is
      decided, since absence and excess are rarely visible from inside one part.
 
-State reads : final_openapi, rules_bank, operations_plan
-State writes: fragment_reflection — the confirmed problems, for the Validator
+State reads : final_openapi, rules_bank, operations_plan, shape_errors
+State writes: fragment_reflection — the confirmed problems, for the Validator,
+                                    and the shape errors behind any of them
+              shape_errors        — cleared: each is reviewed once
 """
 
 import re
@@ -402,13 +404,66 @@ def _document_yaml(document: Dict[str, Any]) -> str:
 
 # ── Node ────────────────────────────────────────────────────────────────────
 
+def _shape_candidates(shape_errors: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """Shape errors as structural candidates, the removed content shown in full.
+
+    The content never reached the document, so without it here the review
+    would have no way to know something was taken out — nor to tell a schema
+    that is now missing from residue that needed nothing.
+    """
+    candidates = []
+    for error in shape_errors:
+        try:
+            content = yaml.safe_dump(error.get("content"), sort_keys=False,
+                                     allow_unicode=True).rstrip()
+        except Exception:
+            content = repr(error.get("content"))
+        candidates.append({
+            "where": error.get("where", "?"),
+            "problem": (
+                "CONTENT KEPT OUT OF THE DOCUMENT — " + error.get("problem", "?")
+                + ". It was removed before merging, so the document does not hold "
+                "it. What was there:\n" + content
+            ),
+        })
+    return candidates
+
+
+def _validity_candidates(document: Dict[str, Any]) -> List[Dict[str, str]]:
+    """OpenAPI 3.0 validity problems of the document as published.
+
+    The same checks openapi_analysis runs as its layer 2. A broken local
+    reference to a schema is left out: _structural_checks already reports it,
+    with the schema's name.
+    """
+    from openapi_generator.nodes.assembler import published_view
+    from openapi_generator.utils.openapi_validity import validity_problems
+
+    try:
+        problems = validity_problems(published_view(document))
+    except Exception as e:  # a check that cannot run must not stop the review
+        logger.warning(f"Reflector → OpenAPI validity check failed: {e}")
+        return []
+    return [p for p in problems if "'#/components/schemas/" not in p["problem"]]
+
+
 def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     document = state.get("final_openapi") or {}
-    if not (document.get("paths") or document.get("components")):
+    shape_errors = state.get("shape_errors") or []
+    if not (document.get("paths") or document.get("components") or shape_errors):
         logger.info("Reflector → nothing generated yet; skipping")
         return {"fragment_reflection": {"problems": [], "summary": ""}}
 
-    structural = _structural_checks(document)
+    # Shape errors are reviewed once: they are handed on to the Validator in
+    # fragment_reflection and cleared from the state.
+    validity = _validity_candidates(document)
+    if validity:
+        logger.info(f"Reflector → the document is not valid OpenAPI 3.0: "
+                    f"{len(validity)} problem(s)")
+    structural = (_structural_checks(document) + validity
+                  + _shape_candidates(shape_errors))
+    if shape_errors:
+        logger.info(f"Reflector → {len(shape_errors)} shape error(s) to weigh")
 
     if llm is None:
         from openapi_generator.config.llm_config import get_llm
@@ -535,7 +590,9 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                 "problems": structural + first,
                 "summary": "the confirming pass did not run; findings are unweighed",
                 "confirmed": False,
-            }
+                "shape_errors": shape_errors,
+            },
+            "shape_errors": [],
         }
 
     problems = [issue.model_dump() for issue in final.issues]
@@ -553,5 +610,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             "ungrounded": final.ungrounded,
             "summary": final.summary,
             "confirmed": True,
-        }
+            "shape_errors": shape_errors,
+        },
+        "shape_errors": [],
     }

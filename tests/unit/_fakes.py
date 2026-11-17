@@ -16,10 +16,12 @@ class FakeLLM:
     def __init__(self, answer: Any = None) -> None:
         self.answer = answer
         self.calls = 0
+        self.prompts: list = []  # the rendered prompt of each call, as text
 
     def with_structured_output(self, schema: Any, **kwargs: Any) -> RunnableLambda:
-        def respond(_: Any) -> Any:
+        def respond(prompt: Any) -> Any:
             self.calls += 1
+            self.prompts.append(prompt.to_string() if hasattr(prompt, "to_string") else str(prompt))
             return self.answer
 
         return RunnableLambda(respond)

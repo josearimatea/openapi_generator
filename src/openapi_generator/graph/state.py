@@ -91,6 +91,14 @@ class OpenAPIGenState(TypedDict, total=False):
     # Compact summary of accepted fragments so far (for Reflector context):
     validated_fragments_by_op: Dict[str, Any]
 
+    # ── Shape check (utils.document_shape) ────────────────────
+    # Content the Assembler or the Patcher's correction kept out of the document
+    # because it sat where OpenAPI 3.0 does not allow it:
+    #   {"where": dotted path, "problem": the rule it breaks, "content": what came}
+    # Accumulates until the Reflector reads it; the Reflector passes it on to the
+    # Validator and clears it, so each error is reviewed once.
+    shape_errors: List[Dict[str, Any]]
+
     # ── Assembler output ──────────────────────────────────────
     final_openapi: Dict[str, Any]         # accumulated full OpenAPI doc
     final_output_path: str                # written file path

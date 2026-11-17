@@ -18,6 +18,8 @@ Responsibilities per call:
      Existing schemas under components.schemas are preserved on name collision
      (legacy / earlier fragments win) and the conflict is logged.
      An operation planned as 'discard' is removed from the document instead.
+     Before merging, the shape check (utils.document_shape) keeps out what sits
+     where OpenAPI 3.0 does not allow it, and records it in `shape_errors`.
   2. Write the document to openapi_target_path, reporting the path back via
      `final_output_path`.
   3. Track what was merged in `validated_fragments_by_op`.
@@ -39,6 +41,7 @@ State writes (return dict):
     op_iteration_count        — reset to 0
     current_fragment          — cleared
     validated_fragments_by_op — updated with the just-merged fragment
+    shape_errors              — what the shape check kept out, appended
 """
 
 import copy
@@ -48,6 +51,7 @@ from typing import Any, Dict, List
 import yaml
 
 from openapi_generator.config import get_logger
+from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
 
 logger = get_logger(__name__)
 
@@ -123,18 +127,27 @@ def _rule_after_generator_block(text: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _write_final_yaml(final_openapi: Dict[str, Any], target_path: str) -> str:
-    """Write the final OpenAPI document to disk. Returns the absolute path."""
-    p = Path(target_path).resolve()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    # The Loader reserves the optional top-level blocks so the document comes
-    # out in canonical order; the ones nothing filled are dropped here rather
-    # than published empty.
-    document = {
+def published_view(final_openapi: Dict[str, Any]) -> Dict[str, Any]:
+    """The document as it is written out: the top-level blocks nothing filled are left out.
+
+    The Loader reserves the optional top-level blocks so the document comes out
+    in canonical order; the ones nothing filled are dropped rather than
+    published empty. Whatever judges the document — the validity check
+    included — must look at this view: an empty `externalDocs` reserved in the
+    state is invalid OpenAPI, and is never published.
+    """
+    return {
         key: value
         for key, value in final_openapi.items()
         if value or key in ("openapi", "info", "paths")
     }
+
+
+def _write_final_yaml(final_openapi: Dict[str, Any], target_path: str) -> str:
+    """Write the final OpenAPI document to disk. Returns the absolute path."""
+    p = Path(target_path).resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    document = published_view(final_openapi)
     # What the run spent, recorded in the document itself rather than only in a
     # log — the same place openapi_rulesbank puts it in its bank's metadata, so
     # a generated artefact carries the cost of generating it. Written on every
@@ -211,6 +224,7 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
 
     frag_paths: Dict[str, Any] = {}
     frag_components: Dict[str, Any] = {}
+    shape_errors: List[Dict[str, Any]] = []
 
     if op.get("action") == "discard":
         op_path = op.get("path", "")
@@ -227,8 +241,13 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                 "not present in final_openapi (already removed?)"
             )
     else:
-        frag_paths = fragment.get("paths") or {}
-        frag_components = fragment.get("components") or {}
+        # Copies: the shape check takes content out in place, and the fragment
+        # belongs to the state.
+        frag_paths = copy.deepcopy(fragment.get("paths") or {})
+        frag_components = copy.deepcopy(fragment.get("components") or {})
+        shape_errors = check_paths_shape(frag_paths) + check_components_shape(frag_components)
+        for error in shape_errors:
+            logger.warning(f"Assembler → shape error at {error['where']}: {error['problem']}")
         if frag_paths:
             _deep_merge(final_openapi["paths"], frag_paths, "paths")
         if frag_components:
@@ -269,4 +288,5 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         "op_iteration_count": 0,
         "current_fragment": {},
         "validated_fragments_by_op": validated,
+        "shape_errors": (state.get("shape_errors") or []) + shape_errors,
     }

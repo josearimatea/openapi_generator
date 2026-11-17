@@ -12,7 +12,7 @@ edits the document it produced rather than generating it again.
 Nothing to fix ends the corrections: the routing in graph.conditions sends the
 document on when `validation_errors` comes back empty.
 
-State reads : final_openapi, fragment_reflection
+State reads : final_openapi, fragment_reflection (its shape_errors included)
 State writes: validation_errors — the fixes, in the shape the routing and the
                                   Patcher's correction task expect
               validator_op_reflection — the summary carried into the next pass
@@ -56,6 +56,24 @@ def _format_problems(problems: List[Dict[str, Any]]) -> str:
             line += f" (rules {p['rule_ids']})"
         lines.append(line)
     return "\n".join(lines)
+
+
+def _format_shape_errors(errors: List[Dict[str, Any]]) -> str:
+    """The content the shape check kept out, in full, for a fix to restore."""
+    if not errors:
+        return "(none)"
+    blocks = []
+    for error in errors:
+        try:
+            content = yaml.safe_dump(error.get("content"), sort_keys=False,
+                                     allow_unicode=True).rstrip()
+        except Exception:
+            content = repr(error.get("content"))
+        blocks.append(
+            f"  - found at {error.get('where', '?')}: {error.get('problem', '?')}\n"
+            + "\n".join(f"      {line}" for line in content.splitlines())
+        )
+    return "\n".join(blocks)
 
 
 def _format_list(items: List[Any]) -> str:
@@ -106,6 +124,7 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             "ungrounded": _format_list(reflection.get("ungrounded") or []),
             "reflector_summary": reflection.get("summary") or "(none)",
             "openapi_reference": reference or "(no OpenAPI reference)",
+            "shape_errors": _format_shape_errors(reflection.get("shape_errors") or []),
         }, "Validator")
     except Exception as e:
         logger.error(f"Validator → LLM call failed: {e}", exc_info=True)

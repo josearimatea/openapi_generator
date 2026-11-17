@@ -19,6 +19,7 @@ dependencies = [
     "langchain-huggingface>=0.3",
     "sentence-transformers>=5.2",
     "qdrant-3gpp-rag",  # the shared RAG package (sibling repo): model, factory, search
+    "openapi-spec-validator>=0.7",
 ]
 
 [dependency-groups]

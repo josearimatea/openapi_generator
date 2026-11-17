@@ -15,6 +15,9 @@ Inputs interpolated into the prompt:
     ungrounded         — parts of the document no rule accounts for.
     openapi_reference  — OpenAPI 3.0 passages on the constructs in play, so a
                          fix states the conforming shape rather than a guess.
+    shape_errors       — content the shape check kept out of the document, with
+                         the content itself, so a fix that puts it back can
+                         state it exactly rather than from a description.
 """
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -54,6 +57,12 @@ grounds usually calls for a 'remove'. Judge each on the document in front of
 you: a rule may be inapplicable, and an ungrounded part may be structurally
 required by OpenAPI even with no rule behind it.
 
+Some confirmed problems come from CONTENT KEPT OUT OF THE DOCUMENT: code found
+it where OpenAPI 3.0 does not allow it and did not merge it. When a confirmed
+problem asks for something that content held, write an 'add' that puts it where
+OpenAPI places it, copying it from that list exactly as it was; never at the
+place it was found. Content no confirmed problem asks for stays out.
+
 Return no fixes when the confirmed problems call for none. An empty list ends
 the corrections, which is the right outcome for a sound document.
 """
@@ -73,6 +82,9 @@ PARTS NO RULE ACCOUNTS FOR:
 
 REVIEWER'S SUMMARY:
 {reflector_summary}
+
+CONTENT KEPT OUT OF THE DOCUMENT — where it was found, why, and what it was:
+{shape_errors}
 
 OPENAPI 3.0 REFERENCE (may be empty):
 {openapi_reference}

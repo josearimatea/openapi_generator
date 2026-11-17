@@ -402,6 +402,28 @@ qualquer profundidade (`_strip_report_keys`, que preserva chaves que são nomes,
 como uma propriedade chamada `removed`), com aviso no log
 (`tests/unit/test_correction_report_keys.py`). Falta o saneador da forma do
 documento (decisão em aberto: recusar e registrar, ou mover).
+
+**Consertado (16/nov):**
+- **shape check** (`utils/document_shape.py`), nos dois merges (Assembler e
+  correção): o que está onde o OpenAPI 3.0 não permite não entra no documento e vira
+  um *shape error* (onde estava, qual regra fere, o conteúdo). Nada é movido. Os
+  erros acumulam em `shape_errors` no estado; o Reflector os recebe como candidatos
+  estruturais, com o conteúdo, e decide se o documento ficou sem algo; o Validator
+  recebe os mesmos erros e escreve o conserto que põe o conteúdo no lugar certo;
+  o Patcher aplica na rodada de correção que já existe. Cada erro é revisto uma
+  vez (o Reflector o passa adiante e o tira do estado). Decisão do usuário: o
+  conserto vem do laço de revisão existente, sem chamada nova;
+- **validade OpenAPI 3.0** (`utils/openapi_validity.py`): as mesmas três checagens
+  da camada 2 do `openapi_analysis` (`schema`, `local_ref`, `semantics`), com a
+  mesma biblioteca (`openapi-spec-validator` 0.9.0, dependência nova) e o mesmo
+  stub para `$ref` externo, sobre o documento como é publicado. Os problemas entram
+  como candidatos do Reflector. Paridade conferida: o YAML de 20/set 19:41 dá
+  exatamente os 18 problemas que o analysis mediu (11 `schema`, 7 `local_ref`); os
+  YAMLs oficiais da ProvMnS e da PerfMnS saem válidos e passam pelo shape check
+  intactos.
+
+Testes: `tests/unit/test_document_shape.py`, `tests/unit/test_openapi_validity.py`.
+Não medido numa execução real.
 **Origem:** `openapi_analysis` (avaliação do generator, camadas 1 e 2), 2026-10-06.
 **Execução:** `data/outputs/test_pipeline/provmns_20260920_194130.yaml` — a rodada
 de 20/set das **19:41**, posterior à de referência (`…184338`).

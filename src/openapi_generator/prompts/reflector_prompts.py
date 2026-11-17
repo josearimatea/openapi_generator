@@ -173,6 +173,16 @@ semantics. Carry forward the problems that hold up, worded as you would word
 them, and drop the ones that do not. Dropping a candidate is a decision you are
 expected to make, not a failure to notice it.
 
+Candidates marked CONTENT KEPT OUT OF THE DOCUMENT are of another kind. Code
+found that content where OpenAPI 3.0 does not allow it and kept it out, so the
+document does not hold it; the candidate shows what it was. The misplacement is
+already undone — do not report it. Confirm a problem only if the document now
+LACKS something because of it: a schema that is still referenced but no longer
+defined, an operation or a callback a rule asks for that is now absent. Name the
+place where the content belongs, not where it was found. Content that repeats
+what the document already holds in the right place, or that is not OpenAPI at
+all, needs nothing.
+
 SECOND, look for what no single part reveals:
   - a rule whose subject is absent from the document altogether. A rule is
     satisfied once the document contains what it asks for — a rule defining a
