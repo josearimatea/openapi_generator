@@ -14,12 +14,16 @@ que reaparece é mais fácil de reconhecer do que de redescobrir.
 Versionado desde o commit `c16ce9b` (antes a pasta `docs/` ficava no `.gitignore`).
 
 Os itens do `openapi_rulesbank` citados aqui (N.x, D.x) estão em
-`openapi_rulesbank/docs/problems/04_Problems_ProvMnS.txt` (documento vivo, 09/nov),
+`openapi_rulesbank/docs/problems/04_Problems_ProvMnS.txt` (documento vivo, criado em
+09/nov, lido aqui como estava em 13/nov),
 com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_…`. O
 `openapi_rulesbank/docs/problems/PROBLEMS_openapi_generator.md` é uma cópia deste
-arquivo de 02/nov, não atualizada: a fonte é este.
+arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
+(A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-12 (consertos rápidos: P10 parcial, P17, P18, P20, P22,
+Última atualização: 2026-11-16 (decisões de 12–13/nov do rulesbank e do analysis:
+D.10 substituída por N.37/A.7, estados do R3, P14, P16; P26 novo).
+Antes: 2026-11-12 (consertos rápidos: P10 parcial, P17, P18, P20, P22,
 P23 parcial). Antes: 2026-11-10 (análise do código: causa do P10, P17–P25; alinhamento
 com as decisões do rulesbank até 09/nov: R1, R3, P7, P9, P11–P16, D.10).
 Antes: 2026-11-08 (P11–P16 — mudanças do banco do rulesbank a conferir aqui).
@@ -85,6 +89,13 @@ Três cuidados ao rodar com ele:
   do YAML (191 de contrato); o `openapi_analysis` conta regras oficiais (106 na
   ProvMnS desde o `698cbf8` de lá, que fez do `additionalProperties` da raiz uma regra
   só).
+
+**Atualização (16/nov) — esperar o banco seguinte para medir.** Entre 12 e 13/nov o
+rulesbank aplicou consertos para quase todo o R3 (N.7, SpecificProblem, N.32–N.36),
+ainda sem run. Medir o generator com o banco de 09/nov atribuiria ao resultado
+defeitos que o banco já consertou. A medição fica para o próximo run da ProvMnS e da
+PerfMnS com `--aux`, e é feita pelo `openapi_analysis` (camadas 1 a 3); o
+`eval/comparison.py` fica como conferência rápida.
 
 ---
 
@@ -177,23 +188,33 @@ que separa as duas coisas.
 
 ## R3 — Defeitos do banco de 09/nov que vão aparecer no documento gerado
 
-**Estado:** aberto, **do lado do `openapi_rulesbank`**. Registrado aqui para que,
-ao rodar com aquele banco, nada disso seja diagnosticado como defeito do generator
-ou "consertado" nele. Pela regra de sempre, o generator escreve o que a regra diz.
+**Estado:** do lado do `openapi_rulesbank`. Registrado aqui para que, ao rodar com
+aquele banco, nada disso seja diagnosticado como defeito do generator ou "consertado"
+nele. Pela regra de sempre, o generator escreve o que a regra diz.
 
-| Item lá | O que o banco traz | O que sai aqui | Correto (decisão lá) |
-|---|---|---|---|
-| N.35 | `className`/`id` também em `paths./{className}={id}.delete` | parâmetros duplicados no DELETE: parece a volta do "Parâmetros duplicados" resolvido aqui, mas a origem agora é a regra | só no nível do path |
-| N.7 + SpecificProblem | `$ref` local para `ErrorResponseDefault/Get/Patch` e `SpecificProblem` (nunca completados) | `$ref` local para tipo que ninguém define (alimenta P7) | arquivo externo (`TS28623_ComDefs.yaml`, `TS28532_FaultMnS.yaml`), a decidir lá |
-| N.34 | `additionalText` = `$ref AdditionalText` | mais um `$ref` local sem definição | `string` |
-| N.36 | `MoiChange.value/oldValue` = `object` | rejeita escalares | `{}` (any type) |
-| N.8 | `PatchItem` required com `value`; `Scope` com `scopeLevel` | required a mais | `[op, path]`; `Scope` sem required |
-| N.31 | `Resource` sem o `oneOf`/`anyOf` da errata | composição faltando | `oneOf [objeto, anyOf NRMs]` |
-| N.32, N.33, N.37 | GET 4XX/5XX com `ErrorResponseGet`; DELETE sem 4XX/5XX; `default` sobrando junto com 4XX+5XX | as mesmas formas, e uma contagem diferente na métrica | critério D.10 (ver "Não são defeitos") |
+**Atualização (16/nov), pelo `04_Problems_ProvMnS.txt` de 13/nov:** quase tudo tem
+conserto aplicado lá, **a verificar** no próximo run. A coluna nova diz o estado.
+
+| Item lá | O que o banco traz | O que sai aqui | Correto (decisão lá) | Estado lá (13/nov) |
+|---|---|---|---|---|
+| N.35 | `className`/`id` também em `paths./{className}={id}.delete` | parâmetros duplicados no DELETE: parece a volta do "Parâmetros duplicados" resolvido aqui, mas a origem agora é a regra | só no nível do path | a verificar: o Validator recebe a regra do nível do path e descarta a cópia |
+| N.7 + SpecificProblem | `$ref` local para `ErrorResponseDefault/Get/Patch` e `SpecificProblem` (nunca completados) | `$ref` local para tipo que ninguém define (alimenta P7) | arquivo externo (`TS28623_ComDefs.yaml`, `TS28532_FaultMnS.yaml`) | a verificar: a errata passou a valer em todas as camadas (Fase 1 inclusive), e a origem que ela dá completa o `$ref` |
+| N.34 | `additionalText` = `$ref AdditionalText` | mais um `$ref` local sem definição | `string` | a verificar: só vira pendente um tipo que a própria seção usa |
+| N.36 | `MoiChange.value/oldValue` = `object` | rejeita escalares | `{}` (any type) | a verificar: tabela de mapeamento de tipos no prompt ("any type" → `{}`) |
+| N.8 | `PatchItem` required com `value`; `Scope` com `scopeLevel` | required a mais | `[op, path]`; `Scope` sem required | em andamento (condição escrita em outra seção levada à seção do tipo) |
+| N.31 | `Resource` sem o `oneOf`/`anyOf` da errata | composição faltando | `oneOf [objeto, anyOf NRMs]` | aberto; a Fase 3 passou a receber a errata |
+| N.32, N.33 | GET 4XX/5XX com `ErrorResponseGet`; DELETE sem 4XX/5XX | as mesmas formas | 4XX/5XX como a tabela do método escreve (`ErrorResponse`) | a verificar: a linha da errata sobre `default` saiu (12/nov) |
+| N.37 | `default` **e** 4XX + 5XX na mesma operação | as três respostas | **não é defeito** (12/nov): o banco gera as três; a escolha é de quem gera o YAML | decidido; ver "Não são defeitos" |
 
 O banco **declara** os `$ref` que não completou, em `metadata.rules_never_completed`
 (seção, regra, motivo). O generator não lê esse campo (P16). É a informação que o P7
-pede para distinguir "schema que se perdeu" de "tipo que vem de fora".
+pede para distinguir "schema que se perdeu" de "tipo que vem de fora". O
+`openapi_analysis` já a usa para julgar esses `$ref` (A.5 lá).
+
+Também do rulesbank, 13/nov: a errata passou a ter precedência explícita em todas as
+camadas — errata > texto da spec > YAML legado > convenções — e os nomes da TS 28.532
+e o conteúdo do YAML oficial saíram das definições de tipo de regra, porque entregavam
+a resposta ao LLM e inflavam a medição. O equivalente aqui é o P26.
 
 ---
 
@@ -468,9 +489,9 @@ de lá) e a leitura do código daqui:
 | P11 | OK (D.3): GET scope `form/true`, attributes e fields `form/false`, filter e dataNodeSelector sem nada; DELETE scope `form/true` | **não tratado**: nada no guia de tipos (`rule_types.py`) nem no prompt fala de `style`/`explode`. O valor chega como `array of string; style: form; explode: false`, e o Patcher tem de adivinhar que o sufixo vira dois campos do Parameter Object. Aberto aqui |
 | P12 | OK (N.27): `Resource.additionalProperties` = `array of object` | o guia já descreve `additionalProperties`; medir |
 | P13 | OK em 6 de 8 tipos (N.8); `PatchItem` e `Scope` ainda com required a mais (R3) | o generator escreve o que a regra diz; medir |
-| P14 | OK (N.25): `default` com o tipo de erro, PATCH `oneOf`; mas N.32, N.33 e N.37 abertos (R3) | o guia já manda escrever `default`/`4XX` como estão. A métrica muda pela D.10 (ver "Não são defeitos") |
+| P14 | OK (N.25): `default` com o tipo de erro, PATCH `oneOf`. N.32 e N.33 a verificar; N.37 decidido (12/nov): o banco gera `default` **e** 4XX/5XX | o guia já manda escrever `default`/`4XX` como estão, então hoje saem as três. A escolha entre elas é **a decidir com o usuário** (ver "Não são defeitos") |
 | P15 | OK (N.9): `{request.body#/notificationRecipientAddress}`, sem `$`, igual ao Rel-18 | a chave ainda tem um ponto, e a remoção na correção divide caminhos por ponto (P19) |
-| P16 | campo presente; **vazio** em 09/nov. Há outro campo que o generator também não lê: `rules_never_completed` (8 entradas) | não lido; decidir junto com o P7 |
+| P16 | campo presente; **vazio** em 09/nov. Há outro campo que o generator também não lê: `rules_never_completed` (8 entradas) | não lido. O `openapi_analysis` já usa o `rules_never_completed` (A.5 lá); aqui, registrar os dois em `x-ai-generation` e tratar o `$ref` declarado incompleto como lacuna, não como schema a inventar (P7) |
 **Origem:** `openapi_rulesbank`, `docs/problems/03_Problems_ProvMnS.txt` (itens citados) e
 `docs/RASTREIO.md`, 08/nov/2026. Todas mudam o que o banco escreve; um banco novo da ProvMnS
 (run com `--aux` user_errata_28532.md) é o que vai mostrar o efeito aqui.
@@ -510,7 +531,7 @@ sem estilo que antes não lia (ex.: 12.1.1.4.1a.10, 12.1.1.2.6) e os títulos de
 
 **Estado (12/nov):** P17, P18, P20 e P22 consertados, com teste; P23 consertado em
 parte. Commits `e2b5697` (P18), `77f8fa2` (P20, P22) e `c1cac5a` (P17, P10 parcial,
-P23 parcial), no branch `fix/quick-robustness`. P19, P21, P24 e P25 seguem abertos. Nada disso
+P23 parcial), já no `master`. P19, P21, P24 e P25 seguem abertos. Nada disso
 foi medido numa execução real. Vêm de uma leitura do código inteiro
 contra este documento e o RASTREIO. Os três marcados *(confirmado)* foram
 reproduzidos num script (LangGraph real, `_rule_group_key` real). Os outros são
@@ -525,7 +546,7 @@ notebooks de `tests/unit/` não rodam no pytest.
 ### P17 — O Validator ainda trunca o documento em 24 000 caracteres
 
 **Consertado (12/nov):** o Validator recebe o documento inteiro
-(`tests/unit/test_graph_end.py`).
+(`tests/unit/test_validator_document.py`).
 
 `validator.py:30-36` (`_document_yaml(limit=24000)`). É o defeito que "Reflector
 cego e truncado" dá como resolvido, mas o conserto só chegou ao Reflector. O
@@ -586,7 +607,7 @@ regras somem sem registro. Hoje está latente, porque as medições rodam sem le
 
 **Consertado (12/nov):** `extraction_plan` foi declarado em `OpenAPIGenState`, e o
 Planner grava as regras não encaixadas em `x-ai-generation.unplaced-rules`, só
-quando há alguma (`tests/unit/test_planner_paths.py`). Falta o `unresolved_missing`
+quando há alguma (`tests/unit/test_planner_gaps.py`). Falta o `unresolved_missing`
 e o `rules_never_completed` do banco no mesmo bloco (P16).
 
 O Planner devolve `extraction_plan`, mas a chave não existe em `OpenAPIGenState`, e
@@ -600,7 +621,7 @@ ao bloco `x-ai-generation`, junto com o `unresolved_missing` e o
 
 **Consertado em parte (12/nov):** o grafo termina num nó `finish` (Validator →
 finish → END) que remove a coleção, então todo host que monta o grafo a remove
-(`tests/unit/test_graph_end.py`). **Continua aberto:** uma execução que **lança**
+(`tests/unit/test_finish_node.py`). **Continua aberto:** uma execução que **lança**
 nunca chega ao `finish`. E o `finally` do `main.py` também não cobria esse caso,
 ao contrário do que o comentário dizia: com a exceção, `result` fica vazio e o nome
 da coleção é desconhecido. Coleções `spec_tmp_*` órfãs de execuções que falharam
@@ -640,27 +661,58 @@ Falta conferir se o corpus daqui tem esse campo e passar o filtro.
   stubs (são implementados desde 23/ago). Esse trecho fica como registro histórico,
   e a nota de 10/nov lá corrige.
 
+### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov)
+
+**Estado:** aberto. **Origem:** decisão do rulesbank de 13/nov ("nomes da 28.532 nas
+definições de regra"): um exemplo com o nome ou o valor do YAML oficial entrega a
+resposta ao LLM num run da 28.532 e enviesa o de qualquer outra spec. A mesma regra
+vale aqui. Achados nos textos que chegam ao modelo (prompts, guia de tipos e
+descrições dos schemas de saída estruturada):
+
+- `schemas/rule_types.py`: a chave de callback `{$request.body#/notificationRecipientAddress}`
+  (é literalmente a resposta do P15), `notifyMOICreation`, e `scope, filter` como
+  nomes de parâmetro;
+- `prompts/patcher_prompts.py:159`: `TS28623_ComDefs.yaml#/components/schemas/Float`
+  como exemplo de `$ref` externo (o arquivo que o P7 discute);
+- `schemas/operation.py:32`: `/{className}={id}` como exemplo de path (é o path do
+  alvo da ProvMnS);
+- `prompts/patcher_prompts.py:396` ("TS 32.158") e `prompts/loader_prompts.py:40`
+  ("28.532"): exemplos de forma (referência a cláusula, número de spec), de menor
+  efeito.
+
+Conserto: exemplos neutros, que mostrem a forma sem o valor de uma spec real.
+
 ---
 
 ## Não são defeitos (registrado para não reabrir)
 
-**~~`4XX`/`5XX` no lugar de `default`~~ — substituído pela D.10 do rulesbank
-(decidida em 09/nov).** Eu contava isso como convenção e pedia que a métrica
-tratasse `4XX`/`5XX` como equivalente a `default`. A decisão de lá é mais fina e
-vale aqui, aplicada **por operação**:
+**`default` e `4XX` + `5XX` na mesma operação — preferência do usuário (12/nov).**
+Histórico: até 09/nov eu contava `4XX`/`5XX` no lugar de `default` como convenção; em
+10/nov registrei aqui a D.10 do rulesbank, que tornava errado um dos lados quando a
+operação tinha os três. **A D.10 foi substituída em 12/nov**, nos dois repositórios:
 
-| A operação tem | Leitura |
-|---|---|
-| só `default` | certo |
-| só `4XX` + `5XX` | melhoria (juntos fazem o papel do `default`) |
-| `4XX` + `5XX` + `default` | os ranges estão certos; o `default` sobra e é errado (N.37) |
-| `default` + um só range | o `default` está certo; o range sozinho é errado |
+- **rulesbank (N.37):** não é defeito do banco. A spec escreve o erro de cada método
+  em dois lugares — a tabela de mapeamento, sem código (→ `default`), e a tabela do
+  método, `ErrorResponse 4xx/5xx` (→ `4XX` e `5XX`) — e o banco gera as três regras
+  para o usuário conhecer tudo o que a spec escreve. **A escolha entre elas é de quem
+  gera o YAML** ("errata do openapi_generator, se ele quiser");
+- **openapi_analysis (A.7):** declarar os três é preferência do usuário, não erro.
+  Na medição, com os três presentes, o `default` é julgado como qualquer regra e os
+  ranges contam como "extra, descartável (decisão do usuário)", fora do placar; o
+  juiz recomenda, com citação, qual forma usar em cada operação.
 
-Os ranges só contam como certos com o tipo da tabela do método e um `$ref` válido.
-A métrica em `eval/comparison.py` não aplica nada disso: compara folha a folha.
-Para comparar com o `openapi_analysis`, que vai aplicar a D.10, ela precisa do
-mesmo critério. O generator não deve descartar o `default` por conta própria: isso
-cabe ao banco (N.37 lá).
+| A operação tem (critério do analysis, 12/nov) | `default` | `4XX` / `5XX` |
+|---|---|---|
+| só `default` | julgado como qualquer regra | — |
+| só `4XX` + `5XX` | — | melhoria |
+| `4XX` + `5XX` + `default` | julgado como qualquer regra | extra, descartável (decisão do usuário) |
+| `default` + um só range | certo | o range: extra errado |
+| um só range, sem `default` | faltando | o range: errado |
+
+**Aqui: a decidir com o usuário.** Hoje o generator escreve as três respostas (o que
+o banco manda), o que é neutro no placar do analysis. A alternativa é uma opção do
+usuário que escolha a forma. O `eval/comparison.py` não aplica esse critério e não
+vai aplicar: ele vive no `openapi_analysis`, que é a medida oficial.
 
 **Regras que o banco não produziu.** Media types do PATCH (§3.2), respostas 200 e
 204 do PATCH (§3.3), media types alternativos do GET 200 (§3.4), e as 15 ausentes

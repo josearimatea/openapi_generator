@@ -32,6 +32,9 @@ Registro de atualizações:
   do banco a conferir aqui (P11–P16).
 - 2026-11-10 — leitura do código inteiro contra os documentos, e alinhamento com as
   decisões do rulesbank até o run de 09/nov.
+- 2026-11-12 — consertos rápidos (P17, P18, P20, P22; P10 e P23 em parte).
+- 2026-11-16 — a D.10 sai: `default` × `4XX`/`5XX` vira preferência do usuário; o
+  generator se alinha às decisões de 12–13/nov do rulesbank e do analysis.
 
 ---
 
@@ -1170,3 +1173,24 @@ repositórios muda dos dois lados, e um diagnóstico daqui envelhece quando o ba
 Antes do próximo run, o `PROBLEMS.md` foi alinhado ao `04_Problems_ProvMnS.txt` de lá,
 para que cada defeito do YAML seja atribuído ao lado certo.
 
+## 16/nov/2026 — a D.10 durou três dias
+
+Em 10/nov registrei aqui que o 4XX/5XX tinha deixado de ser "convenção" e virado um
+critério por operação (D.10), em que um dos lados ficava errado quando a operação tinha os
+três. Em 12/nov o critério caiu nos dois repositórios. O rulesbank decidiu que não é
+defeito do banco (N.37): a spec escreve o erro de cada método duas vezes — sem código na
+tabela de mapeamento, com `4xx/5xx` na tabela do método — e o banco gera as três regras
+para o usuário conhecer tudo o que ela diz. O analysis passou a tratar a coexistência como
+preferência do usuário (A.7): o `default` é julgado como qualquer regra, os ranges contam
+como "extra, descartável" fora do placar, e o juiz recomenda uma forma. A escolha passa
+para quem gera o YAML, ou seja, para este repositório, e fica a decidir.
+
+A mesma rodada do rulesbank (13/nov) tirou das definições de regra os nomes da TS 28.532
+e o conteúdo do YAML oficial. Os exemplos davam a resposta ao modelo num run da 28.532,
+e não ajudaram nem assim: o N.8 saiu errado com eles. Aqui há sete exemplos desse tipo,
+registrados como P26.
+
+Fica também uma decisão de método: a medida oficial do generator passa a ser o
+`openapi_analysis` (camadas 1 a 3), e o `eval/comparison.py` fica como conferência rápida.
+E o próximo run espera o banco seguinte, porque o de 09/nov tem defeitos que o rulesbank
+já consertou.
