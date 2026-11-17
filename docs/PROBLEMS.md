@@ -663,11 +663,24 @@ Falta conferir se o corpus daqui tem esse campo e passar o filtro.
 
 ### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov)
 
-**Estado:** aberto. **Origem:** decisão do rulesbank de 13/nov ("nomes da 28.532 nas
-definições de regra"): um exemplo com o nome ou o valor do YAML oficial entrega a
-resposta ao LLM num run da 28.532 e enviesa o de qualquer outra spec. A mesma regra
-vale aqui. Achados nos textos que chegam ao modelo (prompts, guia de tipos e
-descrições dos schemas de saída estruturada):
+**Estado:** consertado (16/nov), com um teste que monta todo o texto que vai ao
+modelo — os templates dos prompts, o guia de tipos e os JSON schemas das saídas
+estruturadas — e falha se aparecer um nome da 28.532 ou do YAML alvo
+(`tests/unit/test_prompts_neutral.py`). Os exemplos viraram formas neutras
+(`'{$request.body#/<field>}'`, `'<OtherSpec>.yaml#/components/schemas/<Type>'`,
+"duas cifras, ponto, três cifras" para o número da spec).
+
+**Origem:** decisão do rulesbank de 13/nov ("nomes da 28.532 nas definições de
+regra"): um exemplo com o nome ou o valor do YAML oficial entrega a resposta ao LLM
+num run da 28.532 e enviesa o de qualquer outra spec. A mesma regra vale aqui.
+
+**Chegavam ao modelo:** a chave de callback no `guidance` do guia de tipos, o
+`$ref` externo e a cláusula da TS 32.158 no prompt do Patcher, e o número, a versão
+e a release da spec no prompt e no schema da leitura da capa
+(`LoaderDocumentMetadata`). **Não chegavam**, mas foram trocados também: o
+`source_name` do guia (só `destination` e `guidance` são interpolados), o exemplo de
+path em `TargetOperation` (não é schema de saída estruturada) e um comentário do
+`planner_prompts`. Lista do achado de 16/nov:
 
 - `schemas/rule_types.py`: a chave de callback `{$request.body#/notificationRecipientAddress}`
   (é literalmente a resposta do P15), `notifyMOICreation`, e `scope, filter` como

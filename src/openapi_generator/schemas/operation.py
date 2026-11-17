@@ -29,8 +29,8 @@ class TargetOperation(BaseModel):
     path: str = Field(
         description=(
             "OpenAPI path template, exactly as it should appear under "
-            "`paths` in the final document (e.g. '/{className}={id}', "
-            "'/subscriptions', '/subscriptions/{subscriptionId}'). Preserve "
+            "`paths` in the final document (e.g. '/items', "
+            "'/items/{itemId}'). Preserve "
             "braces around path variables."
         )
     )
@@ -46,7 +46,7 @@ class TargetOperation(BaseModel):
             "  'keep'    — operation exists in the legacy and rules/spec confirm "
             "it as-is.\n"
             "  'discard' — operation exists in the legacy but rules/spec show "
-            "it must be removed (e.g. deprecated in Rel-18). Assembler drops "
+            "it must be removed (e.g. deprecated in a later release). Assembler drops "
             "it from the final document; Patcher is not called."
         )
     )
@@ -405,14 +405,17 @@ class LoaderDocumentMetadata(BaseModel):
 
     number: str = Field(
         default="",
-        description="Specification number as printed, e.g. '28.532'. Digits and dot only.",
+        description=(
+            "Specification number as printed: two digits, a dot, three digits. "
+            "Digits and dot only."
+        ),
     )
     version: str = Field(
         default="",
-        description="Document version as printed, e.g. '18.0.0'. No leading 'V'.",
+        description="Document version as printed: three numbers separated by dots. No leading 'V'.",
     )
     release: str = Field(
-        default="", description="Release number alone, e.g. '18'."
+        default="", description="Release number alone: the N of '(Release N)'."
     )
     subject: str = Field(
         default="",
