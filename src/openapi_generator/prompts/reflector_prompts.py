@@ -173,6 +173,10 @@ semantics. Carry forward the problems that hold up, worded as you would word
 them, and drop the ones that do not. Dropping a candidate is a decision you are
 expected to make, not a failure to notice it.
 
+A candidate marked DECLARED GAP is not a defect to fix here: the rules bank
+stated that it could not tell where that type is defined, and the reference is
+meant to stay as written. Do not confirm a problem asking to define the type.
+
 Candidates marked CONTENT KEPT OUT OF THE DOCUMENT are of another kind. Code
 found that content where OpenAPI 3.0 does not allow it and kept it out, so the
 document does not hold it; the candidate shows what it was. The misplacement is

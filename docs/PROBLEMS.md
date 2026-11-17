@@ -342,6 +342,14 @@ O que muda aqui:
   tipo para o `$ref` resolver) não mudou. Com menos `$ref` locais pendentes, ele tem
   menos onde agir, mas age igual sobre os que sobram.
 
+**16/nov — para os `$ref` que o banco declara incompletos:** o `rules_never_completed`
+passou a ser lido (P16). A regra chega ao Patcher marcada como lacuna declarada, com a
+ordem de não definir o tipo, e o Reflector recebe o candidato "schema não definido"
+como DECLARED GAP, a não consertar. Decisão aplicada (recomendação de 10/nov): o
+documento fica com a referência sem alvo, visível, em vez de uma definição inventada;
+o contador de `$ref` quebrados sobe por isso, e é o esperado. Continua aberto para os
+tipos importados que o banco **não** declara: aí o mecanismo é o de antes.
+
 ---
 
 ## P8 — Convenção de nomes entre chave de callback e nome de schema
@@ -508,12 +516,12 @@ de lá) e a leitura do código daqui:
 
 | | No banco (09/nov) | No generator (código de 10/nov) |
 |---|---|---|
-| P11 | OK (D.3): GET scope `form/true`, attributes e fields `form/false`, filter e dataNodeSelector sem nada; DELETE scope `form/true` | **não tratado**: nada no guia de tipos (`rule_types.py`) nem no prompt fala de `style`/`explode`. O valor chega como `array of string; style: form; explode: false`, e o Patcher tem de adivinhar que o sufixo vira dois campos do Parameter Object. Aberto aqui |
+| P11 | OK (D.3): GET scope `form/true`, attributes e fields `form/false`, filter e dataNodeSelector sem nada; DELETE scope `form/true` | **consertado (16/nov)**: o guia do `query_parameter` diz que o sufixo vira os campos `style` e `explode` do Parameter Object, ao lado do `schema`, e que sem sufixo não se escreve nenhum; e uma checagem no Reflector (`_serialisation_checks`) compara a regra com a declaração e acusa a diferença. Com as regras do banco de 09/nov, o YAML oficial passa sem aviso (`tests/unit/test_bank_gaps.py`). Antes: nada no guia de tipos (`rule_types.py`) nem no prompt fala de `style`/`explode`. O valor chega como `array of string; style: form; explode: false`, e o Patcher tem de adivinhar que o sufixo vira dois campos do Parameter Object. Aberto aqui |
 | P12 | OK (N.27): `Resource.additionalProperties` = `array of object` | o guia já descreve `additionalProperties`; medir |
 | P13 | OK em 6 de 8 tipos (N.8); `PatchItem` e `Scope` ainda com required a mais (R3) | o generator escreve o que a regra diz; medir |
 | P14 | OK (N.25): `default` com o tipo de erro, PATCH `oneOf`. N.32 e N.33 a verificar; N.37 decidido (12/nov): o banco gera `default` **e** 4XX/5XX | o guia já manda escrever `default`/`4XX` como estão, então hoje saem as três. A escolha entre elas é **a decidir com o usuário** (ver "Não são defeitos") |
 | P15 | OK (N.9): `{request.body#/notificationRecipientAddress}`, sem `$`, igual ao Rel-18 | a chave ainda tem um ponto, e a remoção na correção divide caminhos por ponto (P19) |
-| P16 | campo presente; **vazio** em 09/nov. Há outro campo que o generator também não lê: `rules_never_completed` (8 entradas) | não lido. O `openapi_analysis` já usa o `rules_never_completed` (A.5 lá); aqui, registrar os dois em `x-ai-generation` e tratar o `$ref` declarado incompleto como lacuna, não como schema a inventar (P7) |
+| P16 | campo presente; **vazio** em 09/nov. Há outro campo que o generator também não lê: `rules_never_completed` (8 entradas) | **consertado (16/nov)**: os dois campos vão para `x-ai-generation.rules-bank` (`rules-never-completed`, `unresolved-missing`); a regra que o banco não completou leva no prompt a marca DECLARED BY THE RULES BANK, com ordem de escrever o `$ref` como veio e não definir o tipo; e o candidato "schema não definido" desses tipos vira DECLARED GAP no Reflector (`utils/bank_gaps.py`). Os tipos da lacuna são todos os `$ref` locais da regra que nenhuma regra define — no PATCH o motivo cita um tipo e o `oneOf` tem dois. Antes: não lido. O `openapi_analysis` já usa o `rules_never_completed` (A.5 lá); aqui, registrar os dois em `x-ai-generation` e tratar o `$ref` declarado incompleto como lacuna, não como schema a inventar (P7) |
 **Origem:** `openapi_rulesbank`, `docs/problems/03_Problems_ProvMnS.txt` (itens citados) e
 `docs/RASTREIO.md`, 08/nov/2026. Todas mudam o que o banco escreve; um banco novo da ProvMnS
 (run com `--aux` user_errata_28532.md) é o que vai mostrar o efeito aqui.

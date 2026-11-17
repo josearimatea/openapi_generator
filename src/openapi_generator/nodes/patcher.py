@@ -56,6 +56,7 @@ from openapi_generator.config.settings import RULE_RESCUE_CONFIDENCE
 from openapi_generator.prompts.patcher_prompts import patcher_prompt
 from openapi_generator.schemas.operation import OperationFragment
 from openapi_generator.schemas.rule_types import format_for_prompt
+from openapi_generator.utils.bank_gaps import declared_incomplete_refs
 from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
 from openapi_generator.utils.parsers import normative_only
 from openapi_generator.utils.structured import invoke_structured
@@ -117,8 +118,14 @@ def _rule_verdict(rule: Dict[str, Any]) -> Tuple[str, str]:
 def _build_rules_block(
     rules: List[Dict[str, Any]],
     indices: List[int],
+    gaps: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Tuple[str, Dict[str, List[int]]]:
     """Render the applicable rules for the prompt, gated by their bank verdict.
+
+    `gaps` (utils.bank_gaps.declared_incomplete_refs) marks the rules whose $ref
+    the bank declared it never completed: the reference is written as given and
+    its target is not defined here — inventing a local definition would turn a
+    gap the bank declared into a schema nobody specified (P7, P16).
 
     Returns (block, buckets); buckets maps verdict → rule indices so the caller
     can log what was used and what was withheld.
@@ -151,6 +158,14 @@ def _build_rules_block(
             f"field={mapping.get('openapi_field', '?')} "
             f"value={mapping.get('openapi_value', '?')!r}",
         ]
+        gap = (gaps or {}).get(i)
+        if gap:
+            undefined = ", ".join(gap["types"]) or "its target"
+            entry.append(
+                f"      gap        : DECLARED BY THE RULES BANK — {gap['reason']} "
+                f"Write the $ref exactly as given and do not define {undefined} in "
+                "this document."
+            )
         if verdict == "review":
             reasoning = " ".join((r.get("reflection_reasoning") or "").split())
             entry.append(f"      objection  : {objection}")
@@ -511,7 +526,9 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     logger.info(f"Patcher → applying {len(fixes)} fix(es), round {iteration + 1}")
 
     rule_ids = sorted({rid for op in plan for rid in (op.get("source_rule_ids") or [])})
-    rules_block, _ = _build_rules_block(rules, rule_ids)
+    rules_block, _ = _build_rules_block(
+        rules, rule_ids, declared_incomplete_refs(state.get("rules_bank") or {})
+    )
     _, reference = document_rag_context(document, rules, plan, retriever=None)
 
     fixes_block = "\n".join(
@@ -695,7 +712,9 @@ def patcher_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         f"priority={target_op.get('priority', 'medium')}\n"
         f"rationale={target_op.get('rationale', '')!r}"
     )
-    applicable_rules, rule_buckets = _build_rules_block(all_rules, source_rule_ids)
+    applicable_rules, rule_buckets = _build_rules_block(
+        all_rules, source_rule_ids, declared_incomplete_refs(rules_bank)
+    )
     logger.info(
         f"Patcher → rules for {op_label}: {len(rule_buckets['ok'])} validated, "
         f"{len(rule_buckets['review'])} disputed (kept for review), "

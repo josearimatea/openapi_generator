@@ -174,6 +174,11 @@ def _provenance(rules_bank: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             bank["model"] = meta["model"]
         if meta.get("total_rules") is not None:
             bank["total-rules"] = meta["total_rules"]
+        # What the bank declares it could not finish — references it never
+        # completed, rules asked for and never created — so the document says
+        # what it was NOT built from (P16).
+        from openapi_generator.utils.bank_gaps import bank_gap_report
+        bank.update(bank_gap_report(rules_bank or {}))
         if bank:
             provenance["rules-bank"] = bank
     return provenance

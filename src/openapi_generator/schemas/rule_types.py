@@ -106,7 +106,12 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
             "It belongs to the one operation its rule names, inside that "
             "operation's `parameters`. Never in the path item: that would offer "
             "the parameter on every method sharing the path, and a rule that "
-            "meant every method would have named each one."
+            "meant every method would have named each one. "
+            "When the value carries the serialisation after the schema — "
+            "'<schema>; style: <s>; explode: <b>' — those are the Parameter "
+            "Object's own `style` and `explode` fields: write them beside "
+            "`schema`, never inside it. When it carries none, write neither: "
+            "the defaults apply, and a stated default is not in the rule."
         ),
     ),
     "schema_property": RuleTypeSpec(

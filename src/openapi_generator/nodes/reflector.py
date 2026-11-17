@@ -41,6 +41,7 @@ from openapi_generator.config import get_logger
 from openapi_generator.utils.structured import invoke_structured
 from openapi_generator.nodes.patcher import RULE_TYPE_GUIDE, _build_rules_block
 from openapi_generator.schemas.rule_types import HTTP_METHODS
+from openapi_generator.utils.bank_gaps import declared_gap_types, declared_incomplete_refs
 
 logger = get_logger(__name__)
 
@@ -50,7 +51,10 @@ _HTTP_METHODS = HTTP_METHODS
 # file and cannot be resolved from here.
 _LOCAL_REF = re.compile(r"^#/components/schemas/([A-Za-z0-9_.-]+)$")
 
-# Path template variables: {className}, {id}, and so on.
+# The schema named in a candidate's text, e.g. '#/components/schemas/Foo names ...'.
+_LOCAL_REF_IN_TEXT = re.compile(r"#/components/schemas/([A-Za-z0-9_.-]+)")
+
+# Path template variables, e.g. {id}.
 _PATH_VARIABLE = re.compile(r"\{([^}]+)\}")
 
 
@@ -206,7 +210,11 @@ def _format_problems(problems: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def _format_rules(rules: List[Dict[str, Any]], plan: List[Dict[str, Any]]) -> str:
+def _format_rules(
+    rules: List[Dict[str, Any]],
+    plan: List[Dict[str, Any]],
+    gaps: Optional[Dict[int, Dict[str, Any]]] = None,
+) -> str:
     """The rules behind the document, grouped by the operation that received them.
 
     Rendered the way the Patcher renders them, `rule_text` included. Judging
@@ -221,7 +229,7 @@ def _format_rules(rules: List[Dict[str, Any]], plan: List[Dict[str, Any]]) -> st
         label = f"{(op.get('method') or '?').upper()} {op.get('path') or '?'}"
         lines.append(f"  {label}")
         rule_ids = [rid for rid in (op.get("source_rule_ids") or []) if 0 <= rid < len(rules)]
-        block, _ = _build_rules_block(rules, rule_ids)
+        block, _ = _build_rules_block(rules, rule_ids, gaps)
         lines.extend(f"  {line}" for line in block.splitlines())
     return "\n".join(lines)
 
@@ -429,6 +437,92 @@ def _shape_candidates(shape_errors: List[Dict[str, Any]]) -> List[Dict[str, str]
     return candidates
 
 
+_SERIALISATION = {
+    "style": re.compile(r"\bstyle:\s*([A-Za-z]+)"),
+    "explode": re.compile(r"\bexplode:\s*(true|false)\b", re.IGNORECASE),
+}
+_PARAMETER_FIELD = re.compile(r"parameters\[in=([^,\]]+),\s*name=([^\]]+)\]")
+
+
+def _serialisation_checks(
+    document: Dict[str, Any], rules: List[Dict[str, Any]]
+) -> List[Dict[str, str]]:
+    """A parameter whose rule states style/explode and whose declaration differs.
+
+    The rules bank writes a parameter's serialisation into the rule's value when
+    the specification states it ('array of string; style: form; explode:
+    false'); the document must carry it on the Parameter Object. It decides how
+    a client puts the value on the wire — 'a,b' or 'x=a&x=b' — so leaving the
+    default in place is a different contract, and a check in code can see it.
+    A parameter the document does not declare is left to the review: that is a
+    rule not applied, not a serialisation that differs.
+    """
+    problems: List[Dict[str, str]] = []
+    paths = document.get("paths") or {}
+    for index, rule in enumerate(rules):
+        if rule.get("rule_type") not in ("query_parameter", "path_parameter"):
+            continue
+        mapping = rule.get("openapi_mapping") or {}
+        value = str(mapping.get("openapi_value") or "")
+        stated = {k: m.group(1).lower() if k == "explode" else m.group(1)
+                  for k, pattern in _SERIALISATION.items() for m in [pattern.search(value)] if m}
+        field = _PARAMETER_FIELD.search(str(mapping.get("openapi_field") or ""))
+        obj = str(mapping.get("openapi_object") or "")
+        if not stated or not field or not obj.startswith("paths."):
+            continue
+        location, name = field.group(1).strip(), field.group(2).strip()
+        target = re.match(rf"^(.+?)\.({'|'.join(_HTTP_METHODS)})$", obj[len("paths."):])
+        path, method = (target.group(1), target.group(2)) if target else (obj[len("paths."):], None)
+        holder = (paths.get(path) or {})
+        holder = holder.get(method) if method else holder
+        if not isinstance(holder, dict):
+            continue
+        at = f"paths.{path}" + (f".{method}" if method else "")
+        for i, param in enumerate(holder.get("parameters") or []):
+            if not (isinstance(param, dict) and param.get("name") == name
+                    and param.get("in") == location):
+                continue
+            written = {"style": param.get("style"),
+                       "explode": str(param["explode"]).lower() if "explode" in param else None}
+            differs = {k: v for k, v in stated.items() if written[k] != v}
+            if differs:
+                problems.append({"where": f"{at}.parameters[{i}]", "problem": (
+                    f"rule [{index}] states "
+                    + ", ".join(f"{k}: {v}" for k, v in stated.items())
+                    + f" for parameter {name!r}; the declaration has "
+                    + ", ".join(f"{k}: {written[k] or '(not written)'}" for k in differs)
+                )})
+    return problems
+
+
+def _as_declared_gaps(
+    problems: List[Dict[str, str]], rules_bank: Dict[str, Any]
+) -> List[Dict[str, str]]:
+    """Say so when a $ref with no target is a gap the rules bank declared.
+
+    "Names a schema this document does not define" reads as something to add,
+    and the review would ask for a definition nobody specified. When the bank
+    declared that reference incomplete, the candidate says that instead: the
+    reference stays, and nothing is to be defined here.
+    """
+    by_type = declared_gap_types(rules_bank)
+    if not by_type:
+        return problems
+    out = []
+    for p in problems:
+        match = _LOCAL_REF_IN_TEXT.search(p["problem"])
+        name = match.group(1) if match else None
+        if name in by_type and "does not define" in p["problem"]:
+            p = {**p, "problem": (
+                f"{p['problem']} — a DECLARED GAP: the rules bank could not establish "
+                f"whether {name} is defined in this document or imported (rules "
+                f"{by_type[name]}). Leave the reference as written; do not define "
+                f"{name} here."
+            )}
+        out.append(p)
+    return out
+
+
 def _validity_candidates(document: Dict[str, Any]) -> List[Dict[str, str]]:
     """OpenAPI 3.0 validity problems of the document as published.
 
@@ -460,8 +554,9 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     if validity:
         logger.info(f"Reflector → the document is not valid OpenAPI 3.0: "
                     f"{len(validity)} problem(s)")
-    structural = (_structural_checks(document) + validity
-                  + _shape_candidates(shape_errors))
+    structural = (_as_declared_gaps(_structural_checks(document), state.get("rules_bank") or {})
+                  + _serialisation_checks(document, (state.get("rules_bank") or {}).get("rules") or [])
+                  + validity + _shape_candidates(shape_errors))
     if shape_errors:
         logger.info(f"Reflector → {len(shape_errors)} shape error(s) to weigh")
 
@@ -478,7 +573,8 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     rules = (state.get("rules_bank") or {}).get("rules") or []
     plan = state.get("operations_plan") or []
     document_yaml = _document_yaml(document)
-    rules_block = _format_rules(rules, plan)
+    gaps = declared_incomplete_refs(state.get("rules_bank") or {})
+    rules_block = _format_rules(rules, plan, gaps)
 
     if retriever is None:
         from openapi_generator.rag.retriever import get_relevant_chunks
@@ -507,7 +603,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         reviewed_ops.append((path, method))
 
         rule_ids = [rid for rid in (op.get("source_rule_ids") or []) if 0 <= rid < len(rules)]
-        op_rules, _ = _build_rules_block(rules, rule_ids)
+        op_rules, _ = _build_rules_block(rules, rule_ids, gaps)
         # The context the Patcher retrieved to write this operation; judging it
         # against anything else invites disagreement over nothing.
         kept = op_context.get(f"{method} {path}") or {}
