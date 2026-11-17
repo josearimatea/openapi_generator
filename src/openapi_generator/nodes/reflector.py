@@ -441,6 +441,9 @@ _SERIALISATION = {
     "style": re.compile(r"\bstyle:\s*([A-Za-z]+)"),
     "explode": re.compile(r"\bexplode:\s*(true|false)\b", re.IGNORECASE),
 }
+# OpenAPI 3.0 Parameter Object: the style a parameter has when none is written,
+# by location. explode then defaults to true for 'form' and false otherwise.
+_DEFAULT_STYLE = {"query": "form", "cookie": "form", "path": "simple", "header": "simple"}
 _PARAMETER_FIELD = re.compile(r"parameters\[in=([^,\]]+),\s*name=([^\]]+)\]")
 
 
@@ -452,8 +455,11 @@ def _serialisation_checks(
     The rules bank writes a parameter's serialisation into the rule's value when
     the specification states it ('array of string; style: form; explode:
     false'); the document must carry it on the Parameter Object. It decides how
-    a client puts the value on the wire — 'a,b' or 'x=a&x=b' — so leaving the
-    default in place is a different contract, and a check in code can see it.
+    a client puts the value on the wire — 'a,b' or 'x=a&x=b' — so a declaration
+    that means something else is a different contract, and a check in code can
+    see it. What the declaration MEANS is compared, not what it spells out: an
+    omitted field takes the OpenAPI default, and omitting a default the rule
+    states is the same contract, so it is not reported.
     A parameter the document does not declare is left to the review: that is a
     rule not applied, not a serialisation that differs.
     """
@@ -482,15 +488,24 @@ def _serialisation_checks(
             if not (isinstance(param, dict) and param.get("name") == name
                     and param.get("in") == location):
                 continue
-            written = {"style": param.get("style"),
-                       "explode": str(param["explode"]).lower() if "explode" in param else None}
-            differs = {k: v for k, v in stated.items() if written[k] != v}
+            # What the declaration means, written or not: an omitted field takes
+            # the OpenAPI default, so omitting a default is the same contract.
+            style = param.get("style") or _DEFAULT_STYLE.get(location, "")
+            explode = (str(param["explode"]).lower() if "explode" in param
+                       else ("true" if style == "form" else "false"))
+            effective = {"style": style, "explode": explode}
+            differs = {k: v for k, v in stated.items() if effective[k] != v}
             if differs:
+                def shown(k: str) -> str:
+                    if k in param:
+                        return f"{k}: {effective[k]}"
+                    return f"{k}: {effective[k]} (not written; the OpenAPI default)"
                 problems.append({"where": f"{at}.parameters[{i}]", "problem": (
-                    f"rule [{index}] states "
+                    "SERIALISATION DIFFERS FROM ITS RULE — nothing was changed. "
+                    f"Rule [{index}] states "
                     + ", ".join(f"{k}: {v}" for k, v in stated.items())
-                    + f" for parameter {name!r}; the declaration has "
-                    + ", ".join(f"{k}: {written[k] or '(not written)'}" for k in differs)
+                    + f" for parameter {name!r}; the declaration means "
+                    + ", ".join(shown(k) for k in differs)
                 )})
     return problems
 

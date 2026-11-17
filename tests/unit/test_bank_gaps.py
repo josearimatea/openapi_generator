@@ -99,12 +99,29 @@ def _document(param):
                                               "responses": {"200": {"description": "ok"}}}}}}
 
 
-def test_a_serialisation_the_rule_states_and_the_document_lacks_is_reported():
+def test_an_omitted_field_that_means_something_else_is_reported():
+    # The rule states explode: false; omitted, explode defaults to true for form.
     problems = _serialisation_checks(
         _document({"name": "fields", "in": "query", "schema": {"type": "array"}}), _bank()["rules"])
     assert [p["where"] for p in problems] == ["paths./items/{id}.get.parameters[0]"]
-    assert "style: (not written)" in problems[0]["problem"]
-    assert "explode: (not written)" in problems[0]["problem"]
+    text = problems[0]["problem"]
+    assert text.startswith("SERIALISATION DIFFERS FROM ITS RULE — nothing was changed.")
+    assert "explode: true (not written; the OpenAPI default)" in text
+    assert "style:" not in text.split("means", 1)[1]   # form is the default, and what the rule states
+
+
+def test_a_written_value_that_contradicts_the_rule_is_reported():
+    param = {"name": "fields", "in": "query", "style": "spaceDelimited", "explode": False,
+             "schema": {"type": "array"}}
+    problems = _serialisation_checks(_document(param), _bank()["rules"])
+    assert "style: spaceDelimited" in problems[0]["problem"]
+
+
+def test_omitting_the_default_the_rule_states_is_the_same_contract():
+    bank = _bank()
+    bank["rules"][2]["openapi_mapping"]["openapi_value"] = "Scope; style: form; explode: true"
+    param = {"name": "fields", "in": "query", "schema": {"type": "string"}}
+    assert _serialisation_checks(_document(param), bank["rules"]) == []
 
 
 def test_a_serialisation_as_stated_passes():
