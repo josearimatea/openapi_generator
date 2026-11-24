@@ -21,7 +21,7 @@ The Planner runs in TWO passes:
 
 Inputs interpolated:
   Pass 1:
-    op_label            — "GET /items/{itemId}"
+    op_label            — "GET /{className}={id}"
     legacy_fragment     — pretty-printed YAML fragment for the op
     candidate_rules     — rules whose openapi_object touches the same path/schema
     spec_rag            — 3GPP chunks (similarity_search)

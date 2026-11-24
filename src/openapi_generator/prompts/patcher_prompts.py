@@ -156,7 +156,7 @@ $ref IS EXCLUSIVE:
     never merely to repeat a description.
 
 EXTERNAL REFERENCES (other 3GPP spec files):
-  - A rule value like "$ref: '<OtherSpec>.yaml#/components/schemas/<Type>'"
+  - A rule value like "$ref: 'TS28623_ComDefs.yaml#/components/schemas/Float'"
     points at a type defined in ANOTHER document. Emit that `$ref` string
     verbatim, exactly as the rule writes it — same file name, same fragment
     path. Never rewrite it to a local '#/components/schemas/...' ref, and
@@ -393,7 +393,7 @@ A resource URI splits in two. The leading part locates the SERVICE and belongs
 in `servers.url`; the trailing part identifies a RESOURCE and belongs in
 `paths`. The specification itself marks the boundary in how it defines each URI
 variable: one defined BY REFERENCE to another clause or document (wordings such
-as "See clause <n> of TS <other spec>") is infrastructure and belongs to the server,
+as "See clause 4.4.2 of TS 32.158") is infrastructure and belongs to the server,
 while one explained in prose ("Identifier of the targeted resource") identifies
 a resource and stays in the path. Cut after the last infrastructure variable.
 

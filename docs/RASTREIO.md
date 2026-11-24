@@ -1211,7 +1211,8 @@ de que o exemplo "dá a resposta ao LLM" só valeria para um valor que é escolh
 do YAML e que nenhum texto diz, e nenhum dos sete daqui é assim. Generalização se mede
 rodando outra MnS, não empobrecendo os prompts. O critério que fica, lá e aqui: o exemplo
 de uma regra geral fica. Antes de desfazer, o P26 foi reescrito com a tabela das sete
-trocas e de onde vem cada valor.
+trocas e de onde vem cada valor. Depois, as sete voltaram sem alteração e o teste que
+impunha o critério antigo saiu.
 
 A lição é a de 10/nov, vista de novo: uma decisão daqui que se apoia numa decisão do
 banco envelhece quando o banco a revê, e o PROBLEMS citava como motivo uma decisão que já

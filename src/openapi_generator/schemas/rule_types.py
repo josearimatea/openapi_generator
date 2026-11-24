@@ -93,7 +93,7 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
         ),
     ),
     "query_parameter": RuleTypeSpec(
-        source_name="parameter name",
+        source_name="parameter name (scope, filter)",
         destination="paths.<path>.<method>.parameters — that operation alone",
         address=(
             "openapi_object carries path and method (paths.<path>.<method>); "
@@ -131,7 +131,7 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
         ),
     ),
     "callback": RuleTypeSpec(
-        source_name="notification name",
+        source_name="notification name (notifyMOICreation)",
         destination="paths.<path>.<method>.callbacks.<name>",
         address=(
             "openapi_object holds the callback chain, registering method "
@@ -142,8 +142,7 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
             "An out-of-band notification the producer sends back to the "
             "consumer. It belongs INSIDE the operation that registers it, keyed "
             "by notification name under `callbacks`, with a runtime expression "
-            "as the URL: '{$request.body#/<field>}', where <field> is the "
-            "request-body field that carries the consumer's address. "
+            "such as '{$request.body#/notificationRecipientAddress}' as the URL. "
             "It is never a path of its own: emitting one as a top-level path "
             "yields a URL full of dots and braces that no server can route."
         ),

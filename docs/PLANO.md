@@ -22,7 +22,7 @@ Os pontos marcados **a decidir** esperam o usuário antes de o passo começar.
 
 ## Passo 1 — Desfazer o P26
 
-**Estado:** pronto para começar.
+**Estado:** feito (24/nov). 64 testes passam.
 
 1. Reverter o código de `b092dc6` em `prompts/loader_prompts.py`, `prompts/patcher_prompts.py`,
    `prompts/planner_prompts.py`, `schemas/operation.py` e `schemas/rule_types.py`, mantendo a

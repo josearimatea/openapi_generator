@@ -37,11 +37,10 @@ Read it as a person would, ignoring the conversion artefacts — pipe characters
 row rules, stray backslashes.
 
 What to report:
-  - the specification number, as printed (two digits, a dot, three digits):
-    digits and dot only, dropping any "TS" prefix;
-  - the document version (three numbers separated by dots), dropping any
-    leading "V";
-  - the release number alone (the N of "(Release N)");
+  - the specification number, as printed (e.g. "28.532"): digits and dot only,
+    dropping any "TS" prefix;
+  - the document version (e.g. "18.0.0"), dropping any leading "V";
+  - the release number alone (e.g. "18" from "(Release 18)");
   - the subject: the line naming what this document is ABOUT. A cover narrows
     from the organisation, through the group, to the subject — take the last
     step, not the earlier ones, and not the document number;

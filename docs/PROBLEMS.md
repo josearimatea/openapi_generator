@@ -724,9 +724,14 @@ Falta conferir se o corpus daqui tem esse campo e passar o filtro.
   stubs (são implementados desde 23/ago). Esse trecho fica como registro histórico,
   e a nota de 10/nov lá corrige.
 
-### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov) — A DESFAZER (24/nov)
+### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov) — DESFEITO (24/nov)
 
-**Estado (24/nov): o conserto foi um erro e vai ser desfeito** (PLANO, passo 1). A
+**Estado (24/nov): desfeito.** As sete trocas voltaram sem alteração (reversão do
+código de `b092dc6`; a frase de `style`/`explode` do P11 fica), e o
+`test_prompts_neutral.py` saiu. Os textos novos da branch não tinham trocado exemplo
+nenhum. 64 testes passam (eram 96; os 32 a menos são os casos do teste apagado).
+
+**Por que o conserto foi um erro.** A
 decisão do rulesbank em que ele se apoiava foi desfeita lá em 17/nov (`1d5990b`, "Bring
 back the 25 rule-definition texts removed in eadd5da"; RASTREIO de lá, seção de 13/nov
 marcada DESFEITO; 04, N.38, N.39 e Resource). O run de 16/nov lá mostrou que as notas e
@@ -763,7 +768,7 @@ funcionam. Os prompts com nomes da 28.532 são revistos com esse critério, e n�
 
 Fica: a frase sobre `style`/`explode` que entrou depois em `rule_types.py` (P11). Os
 textos novos da branch `align/nov-rulesbank-analysis` (lacuna declarada, conteúdo
-retirado, serialização) não trocaram exemplo algum; conferir ao desfazer.
+retirado, serialização) não trocaram exemplo algum (conferido ao desfazer).
 
 Registro de 16/nov, como foi decidido então:
 
