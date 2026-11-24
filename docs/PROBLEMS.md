@@ -15,13 +15,16 @@ Versionado desde o commit `c16ce9b` (antes a pasta `docs/` ficava no `.gitignore
 
 Os itens do `openapi_rulesbank` citados aqui (N.x, D.x) estão em
 `openapi_rulesbank/docs/problems/04_Problems_ProvMnS.txt` (documento vivo, criado em
-09/nov, lido aqui como estava em 13/nov),
+09/nov, lido aqui como estava em 18/nov),
 com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_…`. O
 `openapi_rulesbank/docs/problems/PROBLEMS_openapi_generator.md` é uma cópia deste
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-16 (decisões de 12–13/nov do rulesbank e do analysis:
+Última atualização: 2026-11-24 (rulesbank de 17–18/nov: o P26 fica a desfazer,
+banco de 18/nov, estados do R3; P27 `default` × `4XX`/`5XX` decidido, P28 errata do
+generator, P29 montar o `oneOf`; plano em [PLANO.md](PLANO.md)).
+Antes: 2026-11-16 (decisões de 12–13/nov do rulesbank e do analysis:
 D.10 substituída por N.37/A.7, estados do R3, P14, P16; P26 novo).
 Antes: 2026-11-12 (consertos rápidos: P10 parcial, P17, P18, P20, P22,
 P23 parcial). Antes: 2026-11-10 (análise do código: causa do P10, P17–P25; alinhamento
@@ -96,6 +99,14 @@ ainda sem run. Medir o generator com o banco de 09/nov atribuiria ao resultado
 defeitos que o banco já consertou. A medição fica para o próximo run da ProvMnS e da
 PerfMnS com `--aux`, e é feita pelo `openapi_analysis` (camadas 1 a 3); o
 `eval/comparison.py` fica como conferência rápida.
+
+**Atualização (24/nov) — o banco seguinte existe para a ProvMnS.** Run completo de 18/nov
+lá, com a errata (código até `a018e3c`): `rules_bank_28532-i20_full_20261118_201117.json`,
+em `openapi_rulesbank/data/outputs/rules_bank/ProvMnS/Final_rules/` e já copiado para
+`openapi_analysis/data/inputs/rulesbank/ProvMnS/`. 126 regras, `rules_never_completed`
+e `unresolved_missing` vazios, ainda sem `metadata.target` (passar `--target ProvMnS`).
+Ainda não medido no analysis. O estado de cada item está no R3. A PerfMnS com `--aux`
+ainda não rodou lá. A ordem antes de medir está em [PLANO.md](PLANO.md).
 
 ---
 
@@ -206,6 +217,19 @@ conserto aplicado lá, **a verificar** no próximo run. A coluna nova diz o esta
 | N.32, N.33 | GET 4XX/5XX com `ErrorResponseGet`; DELETE sem 4XX/5XX | as mesmas formas | 4XX/5XX como a tabela do método escreve (`ErrorResponse`) | a verificar: a linha da errata sobre `default` saiu (12/nov) |
 | N.37 | `default` **e** 4XX + 5XX na mesma operação | as três respostas | **não é defeito** (12/nov): o banco gera as três; a escolha é de quem gera o YAML | decidido; ver "Não são defeitos" |
 
+**Atualização (24/nov), pelo run de 18/nov lá** (04, "RUN DE 18/nov"; conferido regra a
+regra contra 09/nov e 16/nov, ainda sem medição do analysis):
+
+| Item lá | Estado no banco de 18/nov | Efeito aqui |
+|---|---|---|
+| N.7 + SpecificProblem | OK: os 4 `default` com `TS28623_ComDefs.yaml`, `SpecificProblem` com `TS28532_FaultMnS.yaml`; `rules_never_completed` vazio | nenhum `$ref` local sem definição vindo do banco; o P7 que sobrar é do generator |
+| N.32, N.33, N.34, N.35, N.36 | OK | — |
+| N.31 | OK no banco: `oneOf = [object, anyOf: [<19 $ref>]]` e uma regra `anyOf` própria no raiz | **o generator não sabe montar** (P29) |
+| N.8 | aceito pelo usuário: `PatchItem` `[op, path, value]`, `MoiChange` com `value` a mais; `Scope` `[]` | `required` a mais nesses dois: é do banco, não "consertar" aqui |
+| N.38, N.39, Resource `[id]` | OK (callbacks com `notificationRecipientAddress` e grafia `notifyMOI…`; path `/{className}={id}`) | — |
+| GET 200 | erro do run: duplicado (164 e 189); a causa foi refeita lá depois do run | o GET 200 pode sair com media types repetidos ou partidos; é do banco |
+| N.37 | as três respostas de erro em PUT, GET, PATCH e DELETE; só `4XX` + `5XX` nos 5 callbacks | a escolha agora é daqui (P27) |
+
 O banco **declara** os `$ref` que não completou, em `metadata.rules_never_completed`
 (seção, regra, motivo). O generator não lê esse campo (P16). É a informação que o P7
 pede para distinguir "schema que se perdeu" de "tipo que vem de fora". O
@@ -215,6 +239,8 @@ Também do rulesbank, 13/nov: a errata passou a ter precedência explícita em t
 camadas — errata > texto da spec > YAML legado > convenções — e os nomes da TS 28.532
 e o conteúdo do YAML oficial saíram das definições de tipo de regra, porque entregavam
 a resposta ao LLM e inflavam a medição. O equivalente aqui é o P26.
+*Atualização (24/nov):* essa retirada foi **desfeita lá em 17/nov** (`1d5990b`), depois
+de três regressões no run de 16/nov; o P26 daqui fica a desfazer pelo mesmo critério.
 
 ---
 
@@ -698,9 +724,50 @@ Falta conferir se o corpus daqui tem esse campo e passar o filtro.
   stubs (são implementados desde 23/ago). Esse trecho fica como registro histórico,
   e a nota de 10/nov lá corrige.
 
-### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov)
+### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov) — A DESFAZER (24/nov)
 
-**Estado:** consertado (16/nov), com um teste que monta todo o texto que vai ao
+**Estado (24/nov): o conserto foi um erro e vai ser desfeito** (PLANO, passo 1). A
+decisão do rulesbank em que ele se apoiava foi desfeita lá em 17/nov (`1d5990b`, "Bring
+back the 25 rule-definition texts removed in eadd5da"; RASTREIO de lá, seção de 13/nov
+marcada DESFEITO; 04, N.38, N.39 e Resource). O run de 16/nov lá mostrou que as notas e
+os exemplos não eram só registro, e sim **exemplos resolvidos de regras gerais**. Três
+regressões batem exatamente com o que saiu:
+
+- **N.39:** o path saiu `/{URI-LDN-first-part}/{className}={id}`, com a variável que a
+  TS 32.158 4.4.2 põe no servidor, porque o exemplo servidor × path saiu;
+- **Resource:** o `required` virou `[id, attributes]` (pela tabela), porque saiu a citação
+  da TS 32.158 7.6, que é regra de projeto geral e não texto da 28.532;
+- **N.38:** a chave do callback voltou a `{request.body#/notificationTarget}`, porque saiu o
+  exemplo `notificationRecipientAddress`. (Em 18/nov viram que o código de 09/nov também
+  errava às vezes, e o conserto de verdade foi decidir a chave por código na Fase 2; o
+  exemplo voltou mesmo assim.)
+
+**O critério que ficou lá, e que passa a valer aqui:** *o exemplo de uma regra geral
+fica.* O argumento "dá a resposta ao LLM" não vale quando o valor vem de uma norma geral
+(TS 32.158, TS 28.622, a referência OpenAPI) ou do próprio texto da spec. Só seria
+problema um valor que é escolha do autor do YAML e que nenhum texto diz. Medir a
+generalização se faz rodando outra MnS ou outra spec, não tirando exemplos que
+funcionam. Os prompts com nomes da 28.532 são revistos com esse critério, e não retirados.
+
+**Aqui, as sete trocas de 16/nov são todas de valor tirado da spec ou de norma:**
+
+| Trocado em 16/nov | De onde vem o valor | Pelo critério |
+|---|---|---|
+| chave `{$request.body#/notificationRecipientAddress}` (`rule_types.py`) | texto da spec + TS 28.622 | volta (é o exemplo do N.38 de lá) |
+| `See clause 4.4.2 of TS 32.158` (`patcher_prompts.py`) | TS 32.158 | volta (é a causa do N.39 de lá) |
+| `TS28623_ComDefs.yaml#/components/schemas/Float` (`patcher_prompts.py`) | anexo da spec | volta |
+| paths `/{className}={id}`, `/subscriptions` (`operation.py`) | texto da spec | volta |
+| capa `28.532`, `18.0.0`, `18` (`loader_prompts.py`, `LoaderDocumentMetadata`) | capa da spec | volta |
+| `source_name` `(scope, filter)`, `(notifyMOICreation)`; "deprecated in Rel-18"; comentário do Planner | texto da spec | volta |
+| `tests/unit/test_prompts_neutral.py` | impõe o critério antigo | sai |
+
+Fica: a frase sobre `style`/`explode` que entrou depois em `rule_types.py` (P11). Os
+textos novos da branch `align/nov-rulesbank-analysis` (lacuna declarada, conteúdo
+retirado, serialização) não trocaram exemplo algum; conferir ao desfazer.
+
+Registro de 16/nov, como foi decidido então:
+
+**Estado (16/nov):** consertado, com um teste que monta todo o texto que vai ao
 modelo — os templates dos prompts, o guia de tipos e os JSON schemas das saídas
 estruturadas — e falha se aparecer um nome da 28.532 ou do YAML alvo
 (`tests/unit/test_prompts_neutral.py`). Os exemplos viraram formas neutras
@@ -734,6 +801,103 @@ Conserto: exemplos neutros, que mostrem a forma sem o valor de uma spec real.
 
 ---
 
+## P27–P29 — O que cabe ao generator depois das decisões de 12–18/nov (24/nov/2026)
+
+### P27 — `default` × `4XX`/`5XX`: o generator escreve o item mais certo de cada caso
+
+**Estado:** decidido pelo usuário (24/nov), a implementar (PLANO, passo 2).
+
+**O problema.** O banco gera as três respostas quando a spec as escreve (N.37 lá), e a
+escolha é de quem gera o YAML. No banco de 18/nov, PUT, GET, PATCH e DELETE trazem
+`default` + `4XX` + `5XX`, e os 5 callbacks só `4XX` + `5XX`. Hoje o generator escreve
+tudo o que o banco manda.
+
+**Decisão (24/nov).** Seguir a convenção do analysis (A.7), escrevendo em cada caso o item
+que conta como certo, a não ser que a errata do generator (P28) diga outra coisa:
+
+| Banco declara na operação (ou callback) | O generator escreve | Deixa de fora |
+|---|---|---|
+| só `default` | `default` | — |
+| `4XX` + `5XX` com o mesmo valor, sem `default` | `4XX` + `5XX` | — |
+| `default` + `4XX` + `5XX` | `default` | `4XX`, `5XX` (extra, descartável) |
+| `default` + um só range | `default` | o range (extra errado: faltou o par) |
+| um só range, sem `default` | o range, como o banco trouxe (decisão: opção a) | — |
+| outros (`4XX` ≠ `5XX`, range repetido, `1XX`–`3XX`) | tudo como o banco escreveu | — |
+
+- A seleção é determinística, no Planner, por operação e por callback, antes do plano.
+- O que fica de fora não chega ao Patcher, e o Reflector não o cobra como faltando.
+- Cada regra deixada de fora fica registrada no `x-ai-generation`, com o caso e o motivo.
+- "Mesmo valor": o `openapi_value` do `4XX` e o do `5XX` iguais como texto, com os espaços
+  normalizados. Diferentes, o caso é "outros".
+- Com o banco de 18/nov: os 4 métodos saem só com `default`; os callbacks, com `4XX` + `5XX`.
+
+**Descartado:** escrever um range sozinho como `default` (muda o código que o banco
+declarou); seguir a recomendação do juiz por operação (chamada de LLM, menos previsível).
+
+### P28 — O generator não tem errata do usuário
+
+**Estado:** decidido que terá (24/nov); desenho com pontos a decidir (PLANO, passo 3).
+
+O rulesbank tem `--aux`: um ou mais arquivos markdown com texto livre, cada um cortado em
+16.000 caracteres, num bloco único (`ERRATA_BLOCK`, `prompts/user_context.py` lá) que entra
+igual em todos os prompts que decidem uma regra. A precedência lá é errata > texto da
+spec > YAML legado > convenções, e uma regra que segue a errata nunca é julgada de novo
+contra o texto. Aqui não há entrada nenhuma: o `main.py` só tem `--spec-doc`,
+`--rules-bank`, `--target`, `--legacy-openapi` e `--output`. A errata passa a ser a forma
+de o usuário mudar a convenção do P27, e qualquer outra instrução sobre o YAML.
+
+Dois avisos do rulesbank:
+
+- **"Sem chamada nova" (13/nov lá).** Uma chamada que distribuísse cada entrada da errata
+  foi avaliada e descartada: decidir onde vale cada entrada é uma decisão nova, que pode
+  falhar sem aviso.
+- **N.38b lá.** Com a errata em todos os prompts, as renomeações de tipo foram aplicadas
+  também aos nomes das notificações. A errata precisa dizer a que se aplica cada entrada.
+  Por isso a errata do generator é **dele**: a errata do rulesbank não vem para cá, porque
+  o banco já a aplicou e ela seria aplicada duas vezes.
+
+**A decidir:**
+
+1. **Como a errata muda a tabela do P27**, que é determinística:
+   - (a) uma chamada estruturada no Planner, só quando há errata, exigindo a citação literal
+     e registrando no `x-ai-generation`;
+   - (b) sem chamada: com errata, o Planner não tira nada e o Patcher segue a errata;
+   - (c) sem chamada e sem LLM: a errata tem uma seção que o código reconhece (por exemplo
+     `## Error responses` com `default`, `ranges` ou `both`), e o resto é texto livre que vai
+     aos prompts. É a recomendada.
+2. **Precedência:** errata > banco de regras > texto da spec > YAML legado > convenções?
+3. **Alcance:** em todos os nós com LLM (Planner, Patcher, Reflector, Validator), como no
+   rulesbank, ou só na escolha das respostas de erro por enquanto?
+
+### P29 — O Patcher não monta o `oneOf` que o banco passou a escrever (N.31 lá)
+
+**Estado:** aberto; a decidir se entra antes da medição (PLANO, passo 4).
+
+Em 18/nov o rulesbank convencionou como escrever uma composição (RASTREIO de lá,
+"`oneOf`/`anyOf` como regra"; é a forma em que o `openapi_analysis` extrai):
+
+- `oneOf`/`anyOf` é **uma** regra no schema raiz, com a lista dos membros em ordem: tipo
+  nomeado → `$ref: '<ref>'`; primitivo → o tipo; objeto inline → `object`; composição
+  aninhada → `<palavra-chave>: [<membros>]`;
+- uma composição aninhada é também uma regra própria no raiz;
+- as propriedades, o `required` e o `additionalProperties` de um membro objeto inline são
+  regras do raiz.
+
+O banco de 18/nov traz o `Resource` assim: `oneOf = [object, anyOf: [<19 $ref>]]`,
+`anyOf = [<19 $ref>]`, as 4 propriedades, `required [id]` e `additionalProperties`. O
+Patcher (`patcher_prompts.py`, "SCHEMA COMPOSITION") só sabe pôr as propriedades próprias
+no 2º membro de um `allOf`. Não monta o membro `object` de um `oneOf` com as propriedades
+do raiz, e tende a escrever a regra `anyOf` como palavra-chave solta ao lado do `oneOf`, em
+vez de membro aninhado. Sem isso, o `Resource` sai errado na medição, mesmo com o banco
+certo.
+
+**Limite do banco, não do generator:** com dois membros inline (FaultMnS
+`ThresholdLevelInd`: `up` num, `down` no outro), as regras endereçadas pelo raiz não dizem
+de qual membro é cada propriedade. Aí o generator não tem como remontar; registrar e não
+adivinhar.
+
+---
+
 ## Não são defeitos (registrado para não reabrir)
 
 **`default` e `4XX` + `5XX` na mesma operação — preferência do usuário (12/nov).**
@@ -759,9 +923,8 @@ operação tinha os três. **A D.10 foi substituída em 12/nov**, nos dois repos
 | `default` + um só range | certo | o range: extra errado |
 | um só range, sem `default` | faltando | o range: errado |
 
-**Aqui: a decidir com o usuário.** Hoje o generator escreve as três respostas (o que
-o banco manda), o que é neutro no placar do analysis. A alternativa é uma opção do
-usuário que escolha a forma. O `eval/comparison.py` não aplica esse critério e não
+**Aqui: decidido em 24/nov (P27).** O generator escreve o item mais certo de cada caso,
+pela convenção do analysis, a não ser que a errata do generator (P28) diga outra coisa. O `eval/comparison.py` não aplica esse critério e não
 vai aplicar: ele vive no `openapi_analysis`, que é a medida oficial.
 
 **Regras que o banco não produziu.** Media types do PATCH (§3.2), respostas 200 e
@@ -780,6 +943,8 @@ Decisão registrada do lado do banco de não embutir lista; vale aqui igual.
 *Atualização (10/nov):* a errata passou a dar a composição (`oneOf [objeto, anyOf
 dos 19 NRMs]`), mas o banco de 09/nov ainda não a produz (N.31, R3). Quando
 produzir, chega como regra; o generator continua sem embutir lista.
+*Atualização (24/nov):* o banco de 18/nov produz (`oneOf` e `anyOf` com os 19 `$ref`). A
+lista chega como regra; o que falta aqui é montar a composição (P29).
 
 ---
 

@@ -35,6 +35,9 @@ Registro de atualizações:
 - 2026-11-12 — consertos rápidos (P17, P18, P20, P22; P10 e P23 em parte).
 - 2026-11-16 — a D.10 sai: `default` × `4XX`/`5XX` vira preferência do usuário; o
   generator se alinha às decisões de 12–13/nov do rulesbank e do analysis.
+- 2026-11-24 — o rulesbank desfaz a retirada dos exemplos e o P26 daqui fica a desfazer;
+  `default` × `4XX`/`5XX` decidido (P27); a errata do generator (P28) e o `oneOf` (P29)
+  entram no plano (`PLANO.md`, novo).
 
 ---
 
@@ -1194,3 +1197,48 @@ Fica também uma decisão de método: a medida oficial do generator passa a ser 
 `openapi_analysis` (camadas 1 a 3), e o `eval/comparison.py` fica como conferência rápida.
 E o próximo run espera o banco seguinte, porque o de 09/nov tem defeitos que o rulesbank
 já consertou.
+
+## 24/nov/2026 — os exemplos voltam, e a escolha das respostas de erro vem para cá
+
+**O P26 foi um erro, e o rulesbank mostrou por quê.** Em 16/nov tirei dos prompts daqui os
+nomes da TS 28.532, seguindo a decisão de 13/nov do rulesbank. Lá, a mesma retirada foi
+desfeita em 17/nov: o run de 16/nov regrediu em três pontos que batem exatamente com o
+que saiu. O path ganhou a variável do servidor, o `Resource` ganhou `attributes` no
+`required` e a chave do callback voltou ao nome do placeholder. As notas não eram
+registro de onde a convenção foi vista: eram exemplos resolvidos de regras gerais, e os
+valores vinham de normas (TS 32.158, TS 28.622) ou do próprio texto da spec. O argumento
+de que o exemplo "dá a resposta ao LLM" só valeria para um valor que é escolha do autor
+do YAML e que nenhum texto diz, e nenhum dos sete daqui é assim. Generalização se mede
+rodando outra MnS, não empobrecendo os prompts. O critério que fica, lá e aqui: o exemplo
+de uma regra geral fica. Antes de desfazer, o P26 foi reescrito com a tabela das sete
+trocas e de onde vem cada valor.
+
+A lição é a de 10/nov, vista de novo: uma decisão daqui que se apoia numa decisão do
+banco envelhece quando o banco a revê, e o PROBLEMS citava como motivo uma decisão que já
+não existia.
+
+**`default` × `4XX`/`5XX` (P27).** A escolha que o N.37 deixou para quem gera o YAML foi
+decidida: o generator segue a convenção do analysis (A.7) e escreve, em cada caso, o item
+que conta como certo. Com as três respostas, fica o `default`. Com `default` e um range, fica
+o `default`. Com os dois ranges iguais e sem `default`, ficam os ranges. Um range sozinho fica
+como o banco trouxe, porque apagá-lo deixaria a operação sem resposta de erro e trocá-lo por
+`default` mudaria o código que o banco declarou. O resto fica como o banco escreveu. A
+seleção é determinística e registrada no documento. No banco de 18/nov, isso deixa os
+quatro métodos com `default` e os cinco callbacks com `4XX` + `5XX`.
+
+**A errata (P28).** A convenção vale a não ser que o usuário diga outra coisa, e o
+generator não tinha onde ouvir isso. Vai ter uma errata própria, nos moldes do `--aux` do
+rulesbank, com dois avisos de lá. Uma chamada de LLM que distribua as entradas da errata é
+uma decisão nova que falha sem aviso, e foi descartada lá. E uma errata lida em todos os
+prompts aplica uma correção onde não devia (N.38b: renomeações de tipo aplicadas a nomes
+de notificação). Por isso a errata do rulesbank não vem para cá. Ficam a decidir: como a
+errata muda uma tabela determinística, a precedência e o alcance.
+
+**O `oneOf` (P29).** O rulesbank convencionou em 18/nov como escrever uma composição, e o
+banco de 18/nov já traz o `Resource` com `oneOf` e `anyOf` e os 19 `$ref`. O que o R3 e o
+"Não são defeitos" tratavam como lacuna do banco agora chega como regra, e o defeito muda
+de lado: o Patcher só sabe montar o `allOf`.
+
+**O plano.** A ordem e o como de cada passo ficam num documento novo, `PLANO.md`: desfazer
+o P26, a tabela, a errata, o `oneOf`, e depois medir a ProvMnS com o banco de 18/nov pelo
+analysis. A PerfMnS espera o run de lá.
