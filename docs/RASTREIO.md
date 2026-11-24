@@ -1227,6 +1227,14 @@ como o banco trouxe, porque apagá-lo deixaria a operação sem resposta de erro
 seleção é determinística e registrada no documento. No banco de 18/nov, isso deixa os
 quatro métodos com `default` e os cinco callbacks com `4XX` + `5XX`.
 
+Ao escrever o código, a linha "`4XX` + `5XX` com o mesmo valor" se mostrou irrelevante para
+a escolha: sem `default`, o gerador escreve os ranges com valor igual ou diferente, e a
+diferença só existe na contagem do analysis. A seleção ficou mais simples do que a tabela:
+só tira ranges de uma operação que tem `default`, e nunca mexe numa operação com código
+repetido ou com outro range. A regra tirada não entra em nenhuma lista de candidatas do
+Planner, então nem o Patcher a escreve nem o Reflector a cobra; e fica numa entrada própria
+do `x-ai-generation`, separada das `unplaced-rules`, porque é escolha e não perda.
+
 **A errata (P28).** A convenção vale a não ser que o usuário diga outra coisa, e o
 generator não tinha onde ouvir isso. Vai ter uma errata própria, nos moldes do `--aux` do
 rulesbank, com dois avisos de lá. Uma chamada de LLM que distribua as entradas da errata é

@@ -36,7 +36,8 @@ Os pontos marcados **a decidir** esperam o usuário antes de o passo começar.
 
 ## Passo 2 — `default` × `4XX`/`5XX` (P27)
 
-**Estado:** decidido (24/nov); pode começar depois do passo 1.
+**Estado:** feito (24/nov). 76 testes passam. O item 5 fica para o passo 3, porque a forma
+do encaixe depende da decisão sobre a errata.
 
 1. Uma função determinística no Planner (por exemplo `select_error_responses`) agrupa as regras
    de resposta por operação e por callback, e aplica a tabela do P27. Um range sozinho, sem

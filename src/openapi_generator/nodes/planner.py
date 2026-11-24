@@ -32,6 +32,12 @@ Pass 2 — Three phases over the residual rules
                             → PlannerSchemaAttachment lists which ops use
                             the schema; rule indices are appended there.
 
+Before both passes, the error responses of each operation are chosen in code
+(utils.error_responses, PROBLEMS P27): when the bank declares `default` and
+`4XX`/`5XX` on the same operation, the ranges are left out. A rule left out is
+a candidate nowhere, so it never reaches the Patcher and the review never asks
+for it; it is recorded in x-ai-generation.error-responses.
+
 Anything left unconsumed at the end is reported in ExtractionPlan.probable_gaps.
 
 State reads : rules_bank, legacy_openapi, parsed_spec_sections (unused, kept
@@ -39,8 +45,9 @@ State reads : rules_bank, legacy_openapi, parsed_spec_sections (unused, kept
 State writes: operations_plan (List[TargetOperation] as dicts),
               current_op_idx=0,
               extraction_plan (ExtractionPlan dump, probable_gaps included),
-              final_openapi (only when rules went unplaced: the list goes into
-              x-ai-generation.unplaced-rules).
+              final_openapi (only when rules went unplaced or were left out:
+              the lists go into x-ai-generation.unplaced-rules and
+              x-ai-generation.error-responses).
 
 LLM/Retriever injection:
     llm        — passed via build_openapi_gen_graph(llm=...); falls back to
@@ -54,6 +61,10 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from openapi_generator.config import get_logger
+from openapi_generator.utils.error_responses import (
+    error_response_report,
+    select_error_responses,
+)
 from openapi_generator.utils.structured import invoke_structured
 from openapi_generator.prompts.planner_prompts import (
     pass1_prompt,
@@ -438,6 +449,14 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     consumed_rule_ids: Set[int] = set()
     operations: List[TargetOperation] = []
 
+    # Error responses the document does not carry (P27): a candidate nowhere.
+    left_out = select_error_responses(rules)
+    if left_out:
+        logger.info(
+            f"Planner → {len(left_out)} error-response rule(s) left out: the operation "
+            "keeps its default (see x-ai-generation.error-responses)"
+        )
+
     # ── PASS 1 — polish the legacy ───────────────────────────────────────────
     legacy_ops = _list_legacy_ops(legacy)
     logger.info(f"Planner Pass 1 → {len(legacy_ops)} legacy operation(s) to review.")
@@ -448,7 +467,7 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         schema_refs = _legacy_schemas_referenced_by(legacy, path, method)
         candidate_idx = [
             i for i, r in enumerate(rules)
-            if _rule_touches_op(path, method, schema_refs, r)
+            if i not in left_out and _rule_touches_op(path, method, schema_refs, r)
         ]
         op_label = f"{method.upper()} {path}"
         logger.debug(f"  Pass 1 op={op_label} candidates={len(candidate_idx)}")
@@ -487,7 +506,8 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         )
 
     # ── PASS 2 — group residual rules by destination, then process ───────────
-    residual_indices = [i for i in range(len(rules)) if i not in consumed_rule_ids]
+    residual_indices = [i for i in range(len(rules))
+                        if i not in consumed_rule_ids and i not in left_out]
     op_groups: Dict[Tuple[str, str], List[int]] = {}
     path_groups: Dict[str, List[int]] = {}
     schema_groups: Dict[str, List[int]] = {}
@@ -708,7 +728,7 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     # explicit_gaps carries the "schema X unused by any op" notes; the rest is
     # whatever ended up unconsumed (unclassified rule_type, Phase A 'attach'
     # with no kept_ids, etc.).
-    leftover = _unconsumed_rule_gaps(rules, consumed_rule_ids)
+    leftover = _unconsumed_rule_gaps(rules, consumed_rule_ids | set(left_out))
     gaps = explicit_gaps + leftover
     if gaps:
         logger.info(
@@ -734,7 +754,8 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         f"Planner Node complete — {len(operations)} operation(s): "
         f"{by_action['create']} create / {by_action['update']} update / "
         f"{by_action['keep']} keep / {by_action['discard']} discard; "
-        f"rules covered: {len(consumed_rule_ids)}/{len(rules)}; "
+        f"rules covered: {len(consumed_rule_ids)}/{len(rules) - len(left_out)}; "
+        f"left out by the error-response choice: {len(left_out)}; "
         f"gaps: {len(gaps)}"
     )
 
@@ -743,27 +764,38 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         "current_op_idx": 0,
         "extraction_plan": plan.model_dump(),
     }
-    document = _with_unplaced_rules(state.get("final_openapi"), gaps)
+    document = _with_unplaced_rules(
+        state.get("final_openapi"), gaps, error_response_report(left_out)
+    )
     if document is not None:
         out["final_openapi"] = document
     return out
 
 
 def _with_unplaced_rules(
-    final_openapi: Optional[Dict[str, Any]], gaps: List[str]
+    final_openapi: Optional[Dict[str, Any]],
+    gaps: List[str],
+    left_out: Optional[List[str]] = None,
 ) -> Optional[Dict[str, Any]]:
     """The document with the Planner's unplaced rules recorded in it, or None
     when there is nothing to record.
+
+    `left_out` are the error-response rules the document does not carry by
+    choice (P27); they go into their own entry, apart from the rules that went
+    unplaced by accident.
 
     A rule the Planner places on no operation never reaches the Patcher, and
     the run reports success all the same. A count in the log was the only
     trace, so the list goes into the document's generation block, where
     whoever reads the YAML also learns what it was not built from.
     """
-    if not gaps or not isinstance(final_openapi, dict):
+    if not (gaps or left_out) or not isinstance(final_openapi, dict):
         return None
     document = dict(final_openapi)
     generation = dict(document.get("x-ai-generation") or {})
-    generation["unplaced-rules"] = list(gaps)
+    if gaps:
+        generation["unplaced-rules"] = list(gaps)
+    if left_out:
+        generation["error-responses"] = list(left_out)
     document["x-ai-generation"] = generation
     return document

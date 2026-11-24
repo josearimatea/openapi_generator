@@ -810,7 +810,10 @@ Conserto: exemplos neutros, que mostrem a forma sem o valor de uma spec real.
 
 ### P27 — `default` × `4XX`/`5XX`: o generator escreve o item mais certo de cada caso
 
-**Estado:** decidido pelo usuário (24/nov), a implementar (PLANO, passo 2).
+**Estado:** decidido pelo usuário (24/nov) e consertado (24/nov):
+`utils/error_responses.py` (`select_error_responses`), chamado no início do Planner; 12
+testes em `tests/unit/test_error_responses.py`, um deles com o banco de 18/nov. Ainda não
+rodado numa execução real.
 
 **O problema.** O banco gera as três respostas quando a spec as escreve (N.37 lá), e a
 escolha é de quem gera o YAML. No banco de 18/nov, PUT, GET, PATCH e DELETE trazem
@@ -832,8 +835,10 @@ que conta como certo, a não ser que a errata do generator (P28) diga outra cois
 - A seleção é determinística, no Planner, por operação e por callback, antes do plano.
 - O que fica de fora não chega ao Patcher, e o Reflector não o cobra como faltando.
 - Cada regra deixada de fora fica registrada no `x-ai-generation`, com o caso e o motivo.
-- "Mesmo valor": o `openapi_value` do `4XX` e o do `5XX` iguais como texto, com os espaços
-  normalizados. Diferentes, o caso é "outros".
+- Sem `default`, todo caso escreve o que o banco trouxe, com o `4XX` igual ou diferente do
+  `5XX`: o valor só pesa na medição, não na escolha. Por isso o código não compara valores.
+- Um código dado por mais de uma regra, ou um range `1XX`–`3XX` na mesma operação, deixa a
+  operação inteira como o banco escreveu. O código é lido sem diferenciar maiúscula.
 - Com o banco de 18/nov: os 4 métodos saem só com `default`; os callbacks, com `4XX` + `5XX`.
 
 **Descartado:** escrever um range sozinho como `default` (muda o código que o banco
