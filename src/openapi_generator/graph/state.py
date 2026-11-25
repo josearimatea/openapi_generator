@@ -40,8 +40,8 @@ class OpenAPIGenState(TypedDict, total=False):
     # Sections parsed from spec_doc_path: [{section_id, title, content}]
     parsed_spec_sections: List[Dict[str, Any]]
     # Qdrant collection holding this run's specification, created by the Loader
-    # and dropped by the finish node. Empty when indexing was unavailable, which
-    # every consumer treats as "no spec RAG" rather than as an error.
+    # and dropped by the finish node. A run whose indexing fails stops in the
+    # Loader, so a node never runs without it.
     spec_collection: str
     # What every search of the shared 3GPP corpus leaves out: the annexes of the
     # specification being generated, which hold its finished OpenAPI documents

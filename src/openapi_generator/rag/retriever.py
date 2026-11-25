@@ -3,7 +3,8 @@ Optional semantic retrieval from the 3GPP Qdrant collection.
 
 Design:
   - If Qdrant is unreachable OR the collection does not exist, retrieval
-    returns []. The calling node decides what to do with no context.
+    returns []. A run never gets that far: the Loader stops it at the start
+    when a collection it reads is unavailable (nodes.loader._require_retrieval).
   - Two retrieval modes:
       * filters provided → vector similarity with metadata filter pinning
                            release/series/spec.

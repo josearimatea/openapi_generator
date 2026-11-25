@@ -71,6 +71,9 @@ pipeline degrada em silêncio nesse caso — loga `RAG skipped` e segue — e o
 resultado teria misturado a falta de RAG com o efeito da correção. Foi
 interrompida. Convém uma flag que faça a ausência de RAG abortar uma execução de
 medição em vez de degradá-la.
+*Consertado (24/nov), sem flag, por decisão do usuário:* o Loader para a execução no
+início quando falta o corpus compartilhado (com o retriever padrão), a coleção da
+referência OpenAPI ou a indexação da spec (`RetrievalUnavailable`).
 
 ### O próximo banco de referência (09/nov) — ainda não rodado aqui
 
@@ -873,7 +876,7 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 |---|---|---|---|
 | P24 | as consultas ao corpus compartilhado não passavam a flag `exclude` que o `qdrant_3gpp_rag` já tem; o Anexo A da 28.532 (os YAMLs oficiais) está lá | repassar `exclude` e excluir o anexo da spec gerada | **consertado (24/nov)** |
 | P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (decidido) |
-| RAG em silêncio | sem o Qdrant, `retriever.py` devolve `[]` e segue | a execução aborta no início (sem opção) | antes de medir (decidido) |
+| RAG em silêncio | sem o Qdrant, `retriever.py` devolvia `[]` e seguia | a execução aborta no início (sem opção) | **consertado (24/nov)**: `_require_retrieval` no Loader confere o corpus compartilhado (com o retriever padrão), a referência OpenAPI e a indexação da spec; falta uma, `RetrievalUnavailable` |
 | R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |
 | P21 | regra anexada a uma operação `keep`/`discard` nunca é escrita | corrigir o anexo nesses casos (só com legado) | depois |
 | P23 | a coleção `spec_tmp_*` fica quando a execução falha | limpeza também no caminho de erro | depois |

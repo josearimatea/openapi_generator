@@ -15,7 +15,11 @@ Responsibilities:
    shape, so it is read by an LLM rather than matched against a pattern.
 3. Initialize loop counters and the empty accumulators consumed by the
    per-operation loop.
-4. Name what every search of the shared corpus leaves out: the annexes of this
+4. Stop the run when retrieval is unavailable: the shared 3GPP corpus (when
+   the default retriever is in use), the OpenAPI reference collection, or the
+   index of this specification. A document written without that context looks
+   like any other and is worse, so the run fails rather than degrading.
+5. Name what every search of the shared corpus leaves out: the annexes of this
    specification, which hold its finished OpenAPI documents (rag_exclude).
 
 Inputs (state):
@@ -45,6 +49,32 @@ from openapi_generator.rag.spec_index import index_spec_sections
 from openapi_generator.utils.parsers import normative_only, parse_sections
 
 logger = get_logger(__name__)
+
+
+class RetrievalUnavailable(RuntimeError):
+    """A collection the run reads from is missing, or Qdrant is unreachable."""
+
+
+def _require_retrieval(default_retriever: bool) -> None:
+    """Stop the run before any work when a collection it reads is unavailable.
+
+    Without them every node still runs and writes a document, only without the
+    specification's text or the OpenAPI reference behind it; the log says
+    "RAG skipped" and the result looks like any other. That is how a
+    measurement gets contaminated unseen, so the run fails here instead.
+    The shared corpus is checked only for the default retriever: a retriever
+    plugged in by the caller searches the caller's own store.
+    """
+    from openapi_generator.config.settings import OPENAPI_COLLECTION_NAME, QDRANT_COLLECTION
+    from openapi_generator.rag.qdrant_factory import collection_available
+
+    needed = [OPENAPI_COLLECTION_NAME] + ([QDRANT_COLLECTION] if default_retriever else [])
+    missing = [name for name in needed if not collection_available(name)]
+    if missing:
+        raise RetrievalUnavailable(
+            f"Retrieval unavailable: collection(s) {', '.join(missing)} missing or Qdrant "
+            "unreachable. The run stops rather than write the document without context."
+        )
 
 
 def _empty_skeleton() -> Dict[str, Any]:
@@ -227,8 +257,11 @@ def _seed_final_openapi(
 
 
 def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
-    # retriever unused; llm is used only to read the cover page (see
-    # _document_blocks) — the rest of this node is deterministic.
+    # retriever is not searched here, only checked for (see _require_retrieval);
+    # llm is used only to read the cover page (see _document_blocks) — the rest
+    # of this node is deterministic.
+    _require_retrieval(default_retriever=retriever is None)
+
     from openapi_generator.rag.retriever import target_annex_exclusion
 
     spec_path = state.get("spec_doc_path", "")
@@ -284,6 +317,11 @@ def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     # rather than by pattern. The collection lasts this run; the finish node
     # drops it when the document is final.
     spec_collection = index_spec_sections(parsed_sections) if parsed_sections else ""
+    if parsed_sections and not spec_collection:
+        raise RetrievalUnavailable(
+            "Retrieval unavailable: the specification could not be indexed. The run "
+            "stops rather than write the document without its text."
+        )
 
     return {
         "parsed_spec_sections": parsed_sections,
