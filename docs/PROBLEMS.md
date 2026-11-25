@@ -728,11 +728,17 @@ e `3gpp_rel18_all` têm **72 trechos do Anexo A da TS 28.532** cada, com
 exemplo o `CorrelatedNotification` inteiro, parte 13/20). As consultas do Planner
 (`planner.py:350`), do Patcher (`patcher.py:438` e `:738`) e do Reflector
 (`reflector.py:264`) passam sem `filters`. O modelo pode receber o YAML alvo no meio do
-contexto: copiar a resposta e inflar a medição. O campo para filtrar existe
-(`metadata.annex`).
+contexto: copiar a resposta e inflar a medição.
 
-**É o primeiro a consertar antes de medir** (PLANO, "Antes de medir"): passar o filtro
-`annex: false` em todas as consultas ao corpus compartilhado.
+**A flag já existe na biblioteca; o generator não a usa.** O `retrieve` do
+`qdrant_3gpp_rag` tem `exclude` (grupos de condições a deixar de fora; a docstring dá o
+exemplo `[{"spec_number": "28532", "annex": True}]`). O `rag/retriever.py` daqui só repassa
+`filters`, e nenhuma das quatro chamadas passa um ou outro.
+
+**É o primeiro a consertar antes de medir** (PLANO, "Antes de medir"): o `retriever.py`
+repassa o `exclude`, e as consultas excluem **o anexo da spec que está sendo gerada**
+(`spec_number` dela, `annex: True`). Os anexos de outras specs ficam: a biblioteca avisa
+que o anexo de outra spec pode ser a única definição de um tipo (TS 28.623 Anexo C).
 
 Texto de 10/nov:
 
@@ -854,7 +860,7 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 
 | Problema | O que está errado no fluxo | Conserto daqui | Quando |
 |---|---|---|---|
-| P24 | consultas ao corpus compartilhado sem filtro; o Anexo A da 28.532 (os YAMLs oficiais) está lá | filtro `annex: false` em todas as consultas | antes de medir (confirmado) |
+| P24 | as consultas ao corpus compartilhado não passam a flag `exclude` que o `qdrant_3gpp_rag` já tem; o Anexo A da 28.532 (os YAMLs oficiais) está lá | repassar `exclude` e excluir o anexo da spec gerada | antes de medir (confirmado) |
 | P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (a confirmar) |
 | RAG em silêncio | sem o Qdrant, `retriever.py` devolve `[]` e segue | opção para abortar a execução de medição | antes de medir (a confirmar) |
 | R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |
