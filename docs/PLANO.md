@@ -52,8 +52,9 @@ do encaixe depende da decisão sobre a errata.
 
 ## Antes de medir — o que distorce a medição
 
-**Estado:** decidido (24/nov), pronto para começar. Ordem: este bloco, depois os passos 3 e
-4, depois o 5.
+**Estado:** feito (24/nov): P24 `e588959`, aborto sem RAG `77d8bb5`, P7/P3 no commit
+seguinte. 97 testes passam. Ordem: este bloco, depois o passo 4 (o 3, a errata, fica para
+depois por decisão do usuário), depois o 5.
 
 1. **P24:** usar a flag que a biblioteca já tem. O `rag/retriever.py` repassa o `exclude` do
    `qdrant_3gpp_rag.retrieve`, e as consultas (Planner, Patcher, Reflector, passo de `servers`)

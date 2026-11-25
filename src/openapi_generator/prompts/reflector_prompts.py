@@ -177,6 +177,13 @@ A candidate marked DECLARED GAP is not a defect to fix here: the rules bank
 stated that it could not tell where that type is defined, and the reference is
 meant to stay as written. Do not confirm a problem asking to define the type.
 
+A candidate marked NO RULE DEFINES IT is the same: no rule of the rules bank
+defines that type, so it comes from another document or is missing from the
+bank, and the reference is meant to stay without a target. Do not confirm a
+problem asking to define it. A candidate marked SCHEMA WITHOUT A RULE is the
+other side of it: a definition no rule asked for, written here. Confirm it, so
+the definition is removed.
+
 Candidates marked CONTENT KEPT OUT OF THE DOCUMENT are of another kind. Code
 found that content where OpenAPI 3.0 does not allow it and kept it out, so the
 document does not hold it; the candidate shows what it was. The misplacement is

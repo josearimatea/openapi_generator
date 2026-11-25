@@ -46,7 +46,7 @@ State writes (return dict):
 
 import copy
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import yaml
 
@@ -143,11 +143,30 @@ def published_view(final_openapi: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _write_final_yaml(final_openapi: Dict[str, Any], target_path: str) -> str:
-    """Write the final OpenAPI document to disk. Returns the absolute path."""
+def _write_final_yaml(
+    final_openapi: Dict[str, Any],
+    target_path: str,
+    rules_bank: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Write the final OpenAPI document to disk. Returns the absolute path.
+
+    Every local `$ref` the document leaves without a target is listed in the
+    generation block (`unresolved-references`), saying whether a rule defines
+    the type (lost on the way) or none does (left undefined by design, P7):
+    the generator never invents a definition, so the gap has to be stated.
+    """
     p = Path(target_path).resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
     document = published_view(final_openapi)
+    from openapi_generator.utils.reference_gaps import unresolved_reference_report
+    unresolved = unresolved_reference_report(document, rules_bank)
+    generation = document.get("x-ai-generation")
+    if isinstance(generation, dict):
+        # Copy, as for the usage below: the block is shared with the state.
+        generation = {k: v for k, v in generation.items() if k != "unresolved-references"}
+        if unresolved:
+            generation["unresolved-references"] = unresolved
+        document["x-ai-generation"] = generation
     # What the run spent, recorded in the document itself rather than only in a
     # log — the same place openapi_rulesbank puts it in its bank's metadata, so
     # a generated artefact carries the cost of generating it. Written on every
@@ -276,7 +295,7 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     target = state.get("openapi_target_path") or ""
     if target:
         try:
-            final_output_path = _write_final_yaml(final_openapi, target)
+            final_output_path = _write_final_yaml(final_openapi, target, state.get("rules_bank"))
         except Exception as e:
             logger.error(f"Assembler → failed to write the YAML: {e}", exc_info=True)
 

@@ -42,6 +42,7 @@ from openapi_generator.utils.structured import invoke_structured
 from openapi_generator.nodes.patcher import RULE_TYPE_GUIDE, _build_rules_block
 from openapi_generator.schemas.rule_types import HTTP_METHODS
 from openapi_generator.utils.bank_gaps import declared_gap_types, declared_incomplete_refs
+from openapi_generator.utils.reference_gaps import invented_schemas, rule_schemas
 
 logger = get_logger(__name__)
 
@@ -538,6 +539,58 @@ def _as_declared_gaps(
     return out
 
 
+def _as_rule_gaps(
+    problems: List[Dict[str, str]],
+    rules_bank: Dict[str, Any],
+    legacy: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, str]]:
+    """Say so when a $ref with no target names a type no rule defines (P7).
+
+    The generator defines a schema only when a rule targets it. A type the rules
+    reference and none defines is imported from another document or missing
+    from the bank, and defining it here would invent it; so the candidate says
+    to leave the reference as written. A type some rule defines keeps the plain
+    candidate: that schema was lost, and the review should bring it back.
+    Gaps the bank declared are already marked (_as_declared_gaps).
+    """
+    allowed = rule_schemas(rules_bank) | set(
+        ((legacy or {}).get("components") or {}).get("schemas") or {})
+    out = []
+    for p in problems:
+        match = _LOCAL_REF_IN_TEXT.search(p["problem"])
+        name = match.group(1) if match else None
+        if (name and name not in allowed and "does not define" in p["problem"]
+                and "DECLARED GAP" not in p["problem"]):
+            p = {**p, "problem": (
+                f"{p['problem']} — NO RULE DEFINES IT: no rule of the rules bank defines "
+                f"{name}, so it is imported from another document or missing from the "
+                f"bank. Leave the reference as written; do not define {name} here."
+            )}
+        out.append(p)
+    return out
+
+
+def _invented_schema_candidates(
+    document: Dict[str, Any],
+    rules_bank: Dict[str, Any],
+    legacy: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, str]]:
+    """A schema the document defines with no rule behind it (P7, P3).
+
+    Written by a model, not by a rule: typically an empty `type: object` for an
+    imported type, which accepts anything and makes every $ref resolve. Removing
+    it leaves the reference without a target, which is then reported, not filled.
+    """
+    return [{
+        "where": f"components.schemas.{name}",
+        "problem": (
+            f"SCHEMA WITHOUT A RULE — no rule of the rules bank defines {name} and the "
+            f"legacy document does not have it: this definition was invented here. "
+            f"Remove it; a reference to {name} then stays without a target, as intended."
+        ),
+    } for name in invented_schemas(document, rules_bank, legacy)]
+
+
 def _validity_candidates(document: Dict[str, Any]) -> List[Dict[str, str]]:
     """OpenAPI 3.0 validity problems of the document as published.
 
@@ -569,8 +622,12 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     if validity:
         logger.info(f"Reflector → the document is not valid OpenAPI 3.0: "
                     f"{len(validity)} problem(s)")
-    structural = (_as_declared_gaps(_structural_checks(document), state.get("rules_bank") or {})
-                  + _serialisation_checks(document, (state.get("rules_bank") or {}).get("rules") or [])
+    rules_bank = state.get("rules_bank") or {}
+    legacy = state.get("legacy_openapi")
+    structural = (_as_rule_gaps(_as_declared_gaps(_structural_checks(document), rules_bank),
+                                rules_bank, legacy)
+                  + _invented_schema_candidates(document, rules_bank, legacy)
+                  + _serialisation_checks(document, rules_bank.get("rules") or [])
                   + validity + _shape_candidates(shape_errors))
     if shape_errors:
         logger.info(f"Reflector → {len(shape_errors)} shape error(s) to weigh")

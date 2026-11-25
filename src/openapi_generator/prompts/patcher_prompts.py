@@ -93,13 +93,20 @@ OUTPUT FORMAT (returned via structured output as OperationFragment):
     holding ONLY the schemas THIS call defines for the first time.
 
     Include a schema here when a rule given to you names it as its target
-    (`components/schemas/<Name>`), or when this operation references it and
-    the document does not define it yet. A rule reaching you means the
-    Planner decided this schema belongs in the document, so define it even
-    when no operation references it: `components.schemas` is a sibling of
-    `paths`, not an appendix to it, and a specification routinely declares a
-    public type (an enumeration, for instance) that no operation happens to
-    use. Omitting such a type loses it from the document entirely.
+    (`components/schemas/<Name>`). A rule reaching you means the Planner
+    decided this schema belongs in the document, so define it even when no
+    operation references it: `components.schemas` is a sibling of `paths`,
+    not an appendix to it, and a specification routinely declares a public
+    type (an enumeration, for instance) that no operation happens to use.
+    Omitting such a type loses it from the document entirely.
+
+    Never define a schema that no rule given to you targets — not even one
+    this operation references. A `$ref: '#/components/schemas/<Name>'` to a
+    type no rule defines stays exactly as written: that type is imported from
+    another document or missing from the rules bank, and a definition written
+    here would be invented — an empty `type: object` that accepts anything,
+    standing where the real contract belongs. A reference with no target is
+    reported as such; it is not filled in.
 
     Leave a schema out when the document already defines it — point a $ref
     at it instead. Copying a definition the document already has is not
@@ -251,8 +258,8 @@ Produce the OperationFragment now. Remember:
   - Return ONLY what this operation adds. The document above is context you
     read, not content you return.
   - `paths` holds exactly one key: the target path. No `components` inside it.
-  - `components` holds only schemas the document does not define yet; empty
-    is the right answer when it defines them all.
+  - `components` holds only schemas a rule given to you targets and the
+    document does not define yet; empty is the right answer otherwise.
   - `path` and `method` MUST match the target exactly.
   - Cover every applicable rule — including one defining a schema no
     operation references; it still belongs under components.schemas.

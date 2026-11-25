@@ -125,7 +125,8 @@ descrevem voltaram com P1. As que restam são `value` e `oldValue` dentro de
 tipos importados que o Patcher materializou localmente sabendo os nomes e não
 os tipos.
 
-*Atualização (24/nov):* continua sendo o P7; o conserto proposto lá resolve os dois.
+*Atualização (24/nov):* continua sendo o P7, consertado junto: sem tipos inventados, as
+propriedades sem tipo dentro deles também somem.
 
 **É P7 se manifestando**, e não tem conserto próprio: quando o tipo deixar de
 ganhar definição local, a propriedade sem tipo vai junto.
@@ -272,7 +273,26 @@ No banco de 18/nov os `$ref` dos tipos importados vêm com o arquivo e
 um que sobrar (um tipo que o banco esqueceu, uma grafia trocada) ganha definição
 inventada como antes.
 
-**Conserto decidido (24/nov, PLANO "Antes de medir"):** definir um schema só quando
+**Consertado (24/nov), como decidido:**
+
+- o prompt do Patcher define um schema só quando uma regra recebida o tem como alvo, e diz
+  que um `$ref` local para um tipo sem regra fica como está (a frase "or when this operation
+  references it" saiu);
+- o Reflector marca o candidato "does not define" de um tipo que nenhuma regra (nem o
+  legado) define como NO RULE DEFINES IT, com a ordem de deixar a referência; um tipo que
+  uma regra define continua como candidato comum (o schema se perdeu e deve voltar);
+- um candidato novo, SCHEMA WITHOUT A RULE, acusa um schema definido que nenhuma regra
+  define e o legado não tem, para ser removido;
+- o YAML escrito lista em `x-ai-generation.unresolved-references` cada `$ref` local sem alvo,
+  dizendo se uma regra define o tipo (perdido) ou não (deixado sem definição).
+
+Conferido com dados reais: no YAML de 20/set (`…184338`) a checagem acha exatamente os 7
+tipos inventados (`AttributeValueChangeSet`, `ErrorResponse`, `ErrorResponseDefault`,
+`ErrorResponseGet`, `ErrorResponsePatch`, `Filter`, `Uri`); o YAML oficial, com o banco
+de 18/nov, não tem nada inventado nem sem alvo. `utils/reference_gaps.py`;
+`tests/unit/test_reference_gaps.py` (9 testes). Não medido numa execução real.
+
+Texto da decisão: definir um schema só quando
 uma regra o tem como alvo (`components/schemas/<Nome>`). Um `$ref` local sem regra fica
 como está, visível, e é registrado como lacuna; uma checagem em código acusa ao Reflector
 um schema definido sem nenhuma regra. É a decisão de 10/nov (lacuna visível em vez de
@@ -875,7 +895,7 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 | Problema | O que está errado no fluxo | Conserto daqui | Quando |
 |---|---|---|---|
 | P24 | as consultas ao corpus compartilhado não passavam a flag `exclude` que o `qdrant_3gpp_rag` já tem; o Anexo A da 28.532 (os YAMLs oficiais) está lá | repassar `exclude` e excluir o anexo da spec gerada | **consertado (24/nov)** |
-| P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (decidido) |
+| P7, P3 | o prompt do Patcher e a checagem do Reflector mandavam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | **consertado (24/nov)** |
 | RAG em silêncio | sem o Qdrant, `retriever.py` devolvia `[]` e seguia | a execução aborta no início (sem opção) | **consertado (24/nov)**: `_require_retrieval` no Loader confere o corpus compartilhado (com o retriever padrão), a referência OpenAPI e a indexação da spec; falta uma, `RetrievalUnavailable` |
 | R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |
 | P21 | regra anexada a uma operação `keep`/`discard` nunca é escrita | corrigir o anexo nesses casos (só com legado) | depois |

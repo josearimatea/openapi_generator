@@ -644,7 +644,7 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     if target:
         try:
             from openapi_generator.nodes.assembler import _write_final_yaml
-            out["final_output_path"] = _write_final_yaml(updated, target)
+            out["final_output_path"] = _write_final_yaml(updated, target, state.get("rules_bank"))
         except Exception as e:
             logger.error(f"Patcher → could not rewrite the YAML: {e}", exc_info=True)
     return out
