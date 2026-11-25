@@ -21,8 +21,9 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-25 (P32 feito: uma peça por chamada, o código põe cada uma
-no endereço, contexto por peça, correção por edição; a Phase C saiu; ainda não rodado).
+Última atualização: 2026-11-25 (P32 feito e rodado: uma peça por chamada, o código põe
+cada uma no endereço, contexto por peça, correção por edição; a Phase C saiu; 77% de
+contrato na conferência rápida, contra 59% em 24/nov, e os 16 schemas).
 Antes: 2026-11-24, noite (primeira execução com o banco de 18/nov: P30
 os defeitos e os consertos A–F, P31 o contexto que os modelos recebem, P32 a proposta de
 uma peça por chamada; plano em [PLANO.md](PLANO.md)).
@@ -1175,8 +1176,8 @@ entregas para 118 regras; o mesmo schema a 3 ou 4 chamadas), e o documento intei
 
 ### P32 — Uma peça por chamada, e o código monta o documento
 
-**Estado:** feito (25/nov), depois dos consertos B–F, como combinado. Testes passam (119);
-ainda não rodado numa execução real. O que foi feito está em "O que foi feito", no fim
+**Estado:** feito (25/nov), depois dos consertos B–F, como combinado. Testes passam (119).
+Rodado em 25/nov: 77% de contrato (59% em 24/nov), os 16 schemas. O que foi feito está em "O que foi feito", no fim
 desta entrada.
 
 **Por que.** Hoje o Planner pendura cada schema nas operações que o usam (o conserto do P1,
@@ -1289,9 +1290,38 @@ só de referência em 24/nov; o maior prompt das 26 peças tem 29 mil (sem conta
 referência OpenAPI, que no teste veio vazia). O `Resource` vem com as 8 regras dele e a
 cláusula 12.1.1.4.1a.1.
 
-**A medir:** gerar de novo e comparar com 24/nov (59% de contrato, 4 schemas faltando, laço
-sem convergir). A família de `Notify*` agora é escrita em chamadas separadas; se a forma
-divergir, aparece na revisão.
+**Execução de 25/nov** (`provmns_20261125_005351.yaml`, log `run_provmns_20261125_005351.log`,
+mesmo banco, spec e alvo de 24/nov, `LOG_LEVEL=DEBUG`), conferência rápida contra o oficial
+Rel-18:
+
+| | 24/nov | 25/nov |
+|---|---|---|
+| contrato exato | 113/191 (59%) | **147/191 (77%)** |
+| ausentes / diferentes / extras | 65 / 13 / 70 | 31 / 13 / 64 |
+| schemas do alvo | 12/16 | **16/16** |
+| `$ref` sozinhos | 70/70 | 83/83 |
+| validade OpenAPI 3.0 | — | válido |
+| laço | 3 rodadas, 4 pendentes | 3 rodadas, 10 pendentes |
+| custo | 50 chamadas, US$ 0,214, 350 s | 56 chamadas, US$ 0,149, 240 s até a 3ª correção (a última revisão não entra na conta gravada) |
+
+- **Construção:** as 26 peças passaram na conferência na primeira tentativa; nenhum shape
+  error na construção.
+- **O que ainda falta no contrato é quase todo ordem**, não conteúdo: a conferência compara
+  listas por posição. Os parâmetros do GET saíram na ordem das regras (`attributes`,
+  `fields`, `scope`, `filter`, `dataNodeSelector`); o oficial usa outra ordem e escreve
+  `required: false` explícito. As enums `ScopeType` e `CmNotificationTypes` seguem a ordem
+  que o banco dá, diferente da oficial (do banco, não daqui). Faltam de fato
+  `MoiChange.properties.path.$ref` e `PatchItem.properties.value.nullable`.
+- **Defeito do meu `_set_at`, consertado no mesmo dia:** na rodada 3 o Validator escreveu a
+  expressão do callback sem as chaves (`$request.body#/…`), e a edição criou os passos que
+  faltavam; o shape check tirou o conteúdo, mas ficou um `$request: {}` vazio em
+  `notifyMOICreation` e `notifyEvent` (o documento continua válido). Agora uma edição só
+  cria o último passo; algo novo e mais fundo é escrito dando o pai com o conteúdo.
+- **O laço ainda não converge, por correções que não se aplicam:** na rodada 1, 12 das 13
+  correções vieram com a expressão do callback entre aspas simples
+  (`'{$request.body#/…}'`), e o código, certo, não achou o lugar e não mexeu; na última
+  revisão, as 10 pendentes pedem "serializar `4XX` como chave entre aspas", que é questão do
+  YAML escrito, não do documento. Os dois são do Reflector/Validator, a decidir.
 
 ---
 

@@ -206,10 +206,18 @@ def test_an_edit_sets_its_place_and_creates_what_is_missing():
     assert _set_at(doc, "paths./x.get.responses.404", {"description": "gone"})
     assert _set_at(doc, "paths./x.get.parameters[1]", {"name": "b"})        # one past the end
     assert _set_at(doc, "paths./x.get.parameters[0].name", "z")
+    assert not _set_at(doc, "components.schemas.New", {"type": "string"})   # two new steps
+    doc["components"] = {"schemas": {}}
     assert _set_at(doc, "components.schemas.New", {"type": "string"})
     assert not _set_at(doc, "paths./x.get.parameters[5]", {})
     # Half a key holding a dot: refused rather than guessed.
     assert not _set_at(doc, "paths./x.get.callbacks.n.{$request.body#/a}.post", {})
+    # Deeper than one new step: refused. The expression written without its
+    # braces (run of 25/Nov) would otherwise leave an empty `$request` key.
+    doc["paths"]["/x"]["get"]["callbacks"] = {"n": {"{$request.body#/a}": {"post": {}}}}
+    assert not _set_at(doc, "paths./x.get.callbacks.n.$request.body#/a.post.requestBody", {})
+    assert doc["paths"]["/x"]["get"]["callbacks"] == {"n": {"{$request.body#/a}": {"post": {}}}}
+    assert _set_at(doc, "paths./x.get.callbacks.n.{$request.body#/a}.post.requestBody", {"required": True})
     assert doc["paths"]["/x"]["get"]["parameters"] == [{"name": "z"}, {"name": "b"}]
     assert doc["paths"]["/x"]["get"]["responses"] == {"404": {"description": "gone"}}
     assert doc["components"]["schemas"]["New"] == {"type": "string"}

@@ -315,8 +315,11 @@ change by accident.
   - To move something, remove it from where it is and set it where it belongs.
   - A schema lives at `components.schemas.<Name>`, never `components.<Name>`
     or inside another schema.
-  - To add a key whose name itself holds a dot (a callback's runtime
-    expression), set its parent with that key inside the value.
+  - A `set` creates only the last step of `where`: its parent must already
+    exist. To add something deeper, set the deepest place that exists with
+    the new content inside the value. The same for a key whose name itself
+    holds a dot (a callback's runtime expression): copy such a key exactly as
+    the document writes it, braces included.
 
 Each fix arrives with an action and a place:
   change — the place exists and is wrong: `set` it to what the instruction says.

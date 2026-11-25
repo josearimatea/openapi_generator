@@ -714,10 +714,13 @@ def _set_at(document: Dict[str, Any], where: str, value: Any) -> bool:
     """Write `value` at the dotted place `where`, creating what is missing. False when it cannot.
 
     An existing place is found as _locate finds it (keys holding dots, list
-    indices). A missing one is created below the deepest place that exists,
-    one key per step — unless a step is half of a key holding a dot (a brace
-    left open), which could only be guessed: that edit is refused. A list
-    grows only at its end.
+    indices). A missing place is created only when its parent exists: the
+    last step is the one new key, or one item at the end of a list. Deeper is
+    refused. A key holding a dot cannot be told from two steps — in the run of
+    25/Nov the Validator wrote a callback expression without its braces,
+    `$request.body#/…`, and creating each step left an empty `$request` key in
+    two callbacks — so something new and deep is written by setting its
+    parent with the content inside the value.
     """
     segments = [s for s in where.split(".") if s]
     if not segments:
@@ -736,13 +739,9 @@ def _set_at(document: Dict[str, Any], where: str, value: Any) -> bool:
         else:
             node = document
         rest = segments[cut:]
-        if not all(_balanced(s) for s in rest):
+        if len(rest) != 1 or not _balanced(rest[0]):
             return False
-        for step in rest[:-1]:
-            if not isinstance(node, dict) or "[" in step:
-                return False
-            node = node.setdefault(step, {})
-        last = rest[-1]
+        last = rest[0]
         indexed = re.fullmatch(r"(.*?)((?:\[\d+\])+)", last)
         if indexed:
             key, positions = indexed.group(1), [int(i) for i in _INDEX.findall(indexed.group(2))]

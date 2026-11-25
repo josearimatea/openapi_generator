@@ -141,7 +141,9 @@ na conferência rápida, 4 schemas faltando, o laço não convergiu). A mediçã
    P32 não for feito. **Feitos B–F (24/nov); ordem seguida: estes primeiro, depois o P32.**
    **P32 feito (25/nov)**, com o item 2 do P31 (ver o P32 no PROBLEMS); o A não é mais
    necessário.
-4. Gerar de novo e comparar com a execução de 24/nov; depois o passo 5.
+4. Gerar de novo e comparar com a execução de 24/nov; depois o passo 5. **Feito (25/nov):**
+   77% de contrato contra 59%, 16/16 schemas, válido; o laço ainda termina com correções
+   pendentes que não se aplicam (aspas no lugar, serialização de `4XX`), a decidir.
 
 ## Passo 5 — Rodar e medir
 

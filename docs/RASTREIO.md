@@ -48,6 +48,8 @@ Registro de atualizações:
 - 2026-11-25 — P32 feito: uma peça por chamada (schema, operação, parâmetros do path,
   callback), posta no endereço pelo código; contexto pelas cláusulas de origem; correção por
   edição; a Phase C saiu.
+- 2026-11-25 — execução com o P32: 77% de contrato (59% em 24/nov), os 16 schemas, válido; o
+  laço ainda não converge por correções que não se aplicam.
 
 ---
 
