@@ -184,6 +184,11 @@ problem asking to define it. A candidate marked SCHEMA WITHOUT A RULE is the
 other side of it: a definition no rule asked for, written here. Confirm it, so
 the definition is removed.
 
+A candidate marked COMPOSITION MISASSEMBLED is a `oneOf`/`anyOf` built against
+its rules: content of a member written beside the composition, where OpenAPI
+applies it to every alternative. Confirm it, naming the member the content goes
+into; the content itself is right and stays as it is.
+
 Candidates marked CONTENT KEPT OUT OF THE DOCUMENT are of another kind. Code
 found that content where OpenAPI 3.0 does not allow it and kept it out, so the
 document does not hold it; the candidate shows what it was. The misplacement is

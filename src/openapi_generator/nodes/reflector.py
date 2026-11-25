@@ -42,6 +42,7 @@ from openapi_generator.utils.structured import invoke_structured
 from openapi_generator.nodes.patcher import RULE_TYPE_GUIDE, _build_rules_block
 from openapi_generator.schemas.rule_types import HTTP_METHODS
 from openapi_generator.utils.bank_gaps import declared_gap_types, declared_incomplete_refs
+from openapi_generator.utils.composition_check import composition_check
 from openapi_generator.utils.reference_gaps import invented_schemas, rule_schemas
 
 logger = get_logger(__name__)
@@ -627,6 +628,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     structural = (_as_rule_gaps(_as_declared_gaps(_structural_checks(document), rules_bank),
                                 rules_bank, legacy)
                   + _invented_schema_candidates(document, rules_bank, legacy)
+                  + composition_check(document, rules_bank)[0]
                   + _serialisation_checks(document, rules_bank.get("rules") or [])
                   + validity + _shape_candidates(shape_errors))
     if shape_errors:

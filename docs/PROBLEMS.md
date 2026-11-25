@@ -1001,7 +1001,21 @@ vale sempre.
 
 ### P29 — O Patcher não monta o `oneOf` que o banco passou a escrever (N.31 lá)
 
-**Estado:** decidido (24/nov), a implementar antes da medição (PLANO, passo 4).
+**Estado:** consertado (24/nov), opção (ii), ainda não medido numa execução real.
+
+- **Prompt do Patcher** ("SCHEMA COMPOSITION"): cada membro pela forma da regra; as
+  propriedades, o `required` e o `additionalProperties` do raiz vão dentro do membro
+  `object`, nunca ao lado do `oneOf`/`anyOf` (com o motivo da norma); a regra `anyOf` do
+  raiz é o membro aninhado, escrito uma vez; o `Resource` como exemplo; com dois membros
+  `object`, escrever sem adivinhar.
+- **Checagem em código** (`utils/composition_check.py`), candidato COMPOSITION MISASSEMBLED
+  no Reflector: conteúdo do membro escrito ao lado do `oneOf`/`anyOf`, e a composição
+  aninhada escrita ao lado em vez de dentro. Não move nada; o laço de correção conserta. Só
+  `oneOf`/`anyOf`: no `allOf` as duas posições são legais (o Reflector já diz isso).
+- **Dois membros `object`:** não checado; registrado em
+  `x-ai-generation.ambiguous-compositions`.
+- Conferido: o `Resource` oficial passa com o banco de 18/nov; a montagem errada é acusada
+  (2 candidatos). `tests/unit/test_composition_check.py` (7 testes).
 
 **A norma decide a montagem (análise de 24/nov).** No `oneOf` a instância casa com uma e só
 uma alternativa, no `anyOf` com uma ou mais (OpenAPI 3.0.1, Schema Object; TS 29.501

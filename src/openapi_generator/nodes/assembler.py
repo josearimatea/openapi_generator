@@ -154,18 +154,25 @@ def _write_final_yaml(
     generation block (`unresolved-references`), saying whether a rule defines
     the type (lost on the way) or none does (left undefined by design, P7):
     the generator never invents a definition, so the gap has to be stated.
+    A composed schema whose rules cannot say which inline member each property
+    belongs to is listed too (`ambiguous-compositions`, P29).
     """
     p = Path(target_path).resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
     document = published_view(final_openapi)
+    from openapi_generator.utils.composition_check import composition_check
     from openapi_generator.utils.reference_gaps import unresolved_reference_report
-    unresolved = unresolved_reference_report(document, rules_bank)
+    recorded = {
+        "unresolved-references": unresolved_reference_report(document, rules_bank),
+        # A oneOf/anyOf with two inline objects: the rules do not say which
+        # member each property belongs to, so it is written without guessing.
+        "ambiguous-compositions": composition_check(document, rules_bank)[1],
+    }
     generation = document.get("x-ai-generation")
     if isinstance(generation, dict):
         # Copy, as for the usage below: the block is shared with the state.
-        generation = {k: v for k, v in generation.items() if k != "unresolved-references"}
-        if unresolved:
-            generation["unresolved-references"] = unresolved
+        generation = {k: v for k, v in generation.items() if k not in recorded}
+        generation.update({k: v for k, v in recorded.items() if v})
         document["x-ai-generation"] = generation
     # What the run spent, recorded in the document itself rather than only in a
     # log — the same place openapi_rulesbank puts it in its bank's metadata, so

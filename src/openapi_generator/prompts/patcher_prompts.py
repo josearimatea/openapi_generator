@@ -185,8 +185,39 @@ SCHEMA COMPOSITION (allOf / oneOf / anyOf):
   - Properties inherited through that `$ref` MUST NOT be repeated as own
     properties. If a rule tries to redefine an inherited field, drop it.
   - A rule whose `openapi_field` is `oneOf`/`anyOf` gives the full member
-    list as its value; emit the members in the order given, preserving each
-    member's own form (`type: ...` inline, or `$ref: ...` for a named type).
+    list as its value; emit the members in the order given, each by its form:
+    `$ref: '<ref>'` is that reference; a primitive type is `type: <it>`;
+    `object` is an inline object member; `<keyword>: [<members>]` is a nested
+    composition member.
+  - The properties, `required` and `additionalProperties` that rules address
+    to the schema itself belong INSIDE its `object` member, never beside the
+    `oneOf`/`anyOf`. Keywords at one level of a schema all apply at once, and an
+    instance matches a `oneOf` with one and only one member: written beside it,
+    they would bind every alternative, and the alternatives that are not that
+    object would fail them.
+  - A rule `anyOf` (or `oneOf`) of the same schema whose list is the nested
+    member above is that member's content, not a second keyword. Write it
+    once, as the member; beside the `oneOf`, every instance would also have to
+    match it.
+  - Example — the rules of TS 28.532's Resource:
+        oneOf                 [object, anyOf: [$ref: 'TS28623_GenericNrm.yaml#/components/schemas/resources-genericNrm', $ref: 'TS28541_NrNrm.yaml#/components/schemas/resources-nrNrm']]
+        anyOf                 [$ref: 'TS28623_GenericNrm.yaml#/components/schemas/resources-genericNrm', $ref: 'TS28541_NrNrm.yaml#/components/schemas/resources-nrNrm']
+        properties.id         string
+        required              [id]
+    are one schema:
+        Resource:
+          oneOf:
+            - type: object
+              properties:
+                id: {{ type: string }}
+              required: [id]
+            - anyOf:
+                - $ref: 'TS28623_GenericNrm.yaml#/components/schemas/resources-genericNrm'
+                - $ref: 'TS28541_NrNrm.yaml#/components/schemas/resources-nrNrm'
+  - With more than one `object` member the rules do not say which member each
+    property belongs to. Write each such member as `type: object`, keep the
+    properties, `required` and `additionalProperties` beside the composition
+    as the rules address them, and do not guess: the document records it.
   - When several rules target the SAME schema and the SAME composition or
     `enum` field, MERGE their values into one list in the order the rules
     appear — do not emit the field more than once and do not let a later

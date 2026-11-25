@@ -108,7 +108,7 @@ depois por decisão do usuário), depois o 5.
 
 ## Passo 4 — Montar o `oneOf` do banco (P29)
 
-**Estado:** decidido (24/nov), opção (ii); entra antes da medição.
+**Estado:** feito (24/nov), opção (ii). 104 testes passam.
 
 1. Ensinar o Patcher ("SCHEMA COMPOSITION") a forma de 18/nov: as propriedades, o `required` e
    o `additionalProperties` do raiz vão no membro `object` do `oneOf`/`anyOf`; a regra `anyOf`
