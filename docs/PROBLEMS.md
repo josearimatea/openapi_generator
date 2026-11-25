@@ -729,7 +729,17 @@ descreve (19/ago), agora por outro caminho. O conserto é declarar o campo e lev
 ao bloco `x-ai-generation`, junto com o `unresolved_missing` e o
 `rules_never_completed` do banco (P16).
 
-### P23 — A coleção `spec_tmp_*` vaza fora da CLI
+### P23 — A coleção `spec_tmp_*` vaza fora da CLI — *consertado (24/nov)*
+
+**Consertado (24/nov):** o `rag/spec_index.py` guarda, no processo, os nomes das coleções
+que criou e ainda não removeu (registrado logo depois de criar). O `finally` do `main.py`
+chama `drop_live_spec_collections()`, que remove todas, qualquer que seja o desfecho: a
+execução que lança, que nunca chega ao `finish` e cujo nome o `main.py` não sabe, deixa
+de vazar. A mesma função roda no fim do processo (`atexit`), para quem monta o grafo
+direto (`openapi_chatbotUI`): ali a coleção de uma execução que falhou dura até o
+processo terminar, não para sempre. Uma indexação que falha no meio remove o que criou.
+`tests/unit/test_spec_collection_cleanup.py` (4 testes). Não cobre um processo morto à
+força (sem `atexit`); as duas órfãs que já estão no Qdrant não são removidas por isso.
 
 **Consertado em parte (12/nov):** o grafo termina num nó `finish` (Validator →
 finish → END) que remove a coleção, então todo host que monta o grafo a remove
@@ -738,8 +748,8 @@ nunca chega ao `finish`. E o `finally` do `main.py` também não cobria esse cas
 ao contrário do que o comentário dizia: com a exceção, `result` fica vazio e o nome
 da coleção é desconhecido. Coleções `spec_tmp_*` órfãs de execuções que falharam
 continuam possíveis, na CLI e fora dela. **Visto em 24/nov:** o Qdrant tinha duas
-(`spec_tmp_db1ce5c757ea`, `spec_tmp_0eb39241a1fd`). Falta a limpeza no caminho de erro
-(PLANO, "Depois").
+(`spec_tmp_db1ce5c757ea`, `spec_tmp_0eb39241a1fd`). A limpeza no caminho de erro entrou
+em 24/nov (acima).
 
 O docstring do Loader diz que o Assembler remove a coleção. Quem remove é o
 `finally` de `main.py:188-194`. O `openapi_chatbotUI` monta o grafo direto com
@@ -902,7 +912,7 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 | RAG em silêncio | sem o Qdrant, `retriever.py` devolvia `[]` e seguia | a execução aborta no início (sem opção) | **consertado (24/nov)**: `_require_retrieval` no Loader confere o corpus compartilhado (com o retriever padrão), a referência OpenAPI e a indexação da spec; falta uma, `RetrievalUnavailable` |
 | R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |
 | P21 | regra anexada a uma operação `keep`/`discard` nunca é escrita | corrigir o anexo nesses casos (só com legado) | depois |
-| P23 | a coleção `spec_tmp_*` fica quando a execução falha | limpeza também no caminho de erro | depois |
+| P23 | a coleção `spec_tmp_*` ficava quando a execução falhava | limpeza também no caminho de erro | **consertado (24/nov)** |
 | P8, P9 | nenhuma guarda contra trocar a grafia de callback × schema, ou um erro apontar para o schema de sucesso | duas checagens determinísticas para o Reflector | depois |
 | P10 | consertado em boa parte (relatório removido, shape check) | confirmar | com a medição |
 | P25 | README, NODES.md e docstrings no desenho antigo | atualizar | depois |

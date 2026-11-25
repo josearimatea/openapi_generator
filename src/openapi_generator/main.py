@@ -187,12 +187,12 @@ def main() -> None:
         raise
     finally:
         # The Loader indexes this specification into a collection of its own,
-        # and the graph's Finish node drops it at the end of a run. This is a
-        # second attempt, harmless when the node already did it. It does NOT
-        # cover a run that raised: `invoke` then returns nothing, `result`
-        # stays empty and the collection's name is unknown here (PROBLEMS P23).
-        from openapi_generator.rag.spec_index import drop_spec_collection
-        drop_spec_collection(result.get("spec_collection", ""))
+        # and the graph's Finish node drops it at the end of a run. A run that
+        # raised never got there, and `result` is empty, so the name is not
+        # known here: the index module dropped what this process created and
+        # has not dropped yet, whatever the outcome (PROBLEMS P23).
+        from openapi_generator.rag.spec_index import drop_live_spec_collections
+        drop_live_spec_collections()
 
     # The Assembler writes the final YAML and reports its absolute path back
     # in state["final_output_path"]. Empty value = nothing was written.

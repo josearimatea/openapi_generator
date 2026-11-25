@@ -20,6 +20,13 @@ So the document is indexed and queried by meaning, like any other corpus. The
 collection is created per run under a unique name and dropped when the run
 ends; nothing persists, and two runs never share one.
 
+A run that raises never reaches the graph's finish node, and its caller never
+learns the collection's name (PROBLEMS P23). So this module keeps the names it
+created and has not dropped yet, for the process that created them:
+`drop_live_spec_collections` removes them all — the CLI calls it whatever the
+outcome, and it is registered to run when the process exits, for a host that
+builds the graph itself.
+
 What is indexed is the text the Loader has already reduced to normative
 sections — no contents listing, no annexes. That matters more here than
 anywhere else in the pipeline: a 3GPP specification closes with the finished
@@ -28,8 +35,9 @@ annex's `title:` line first of all. The generator would then retrieve its own
 target and report it as a reading of the specification.
 """
 
+import atexit
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Set
 
 from openapi_generator.config import get_logger
 from openapi_generator.config.settings import (
@@ -43,6 +51,9 @@ from openapi_generator.rag.qdrant_factory import _get_qdrant_client, get_factory
 
 logger = get_logger(__name__)
 
+# Collections this process created and has not dropped yet.
+_LIVE: Set[str] = set()
+
 
 def _store(collection_name: str) -> Any:
     """A vector store bound to one of this run's collections, dense-only: they
@@ -53,9 +64,8 @@ def _store(collection_name: str) -> Any:
 def index_spec_sections(sections: List[Dict[str, Any]]) -> str:
     """Index parsed sections into a fresh collection. Returns its name.
 
-    Returns "" when Qdrant is unreachable or nothing could be indexed, which
-    callers treat as "no spec RAG" — the same degradation the permanent
-    collections already have.
+    Returns "" when Qdrant is unreachable or nothing could be indexed, and
+    drops whatever it had created; the Loader then stops the run.
     """
     if not sections:
         return ""
@@ -77,6 +87,7 @@ def index_spec_sections(sections: List[Dict[str, Any]]) -> str:
                 )
             },
         )
+        _LIVE.add(collection_name)   # from here on it is this process's to drop
 
         # The title travels with the body of its own chunk. A clause names the
         # service in its heading as often as in its text, and a chunk carrying
@@ -102,7 +113,7 @@ def index_spec_sections(sections: List[Dict[str, Any]]) -> str:
                 )
 
         if not documents:
-            client.delete_collection(collection_name)
+            drop_spec_collection(collection_name)
             return ""
 
         _store(collection_name).add_documents(documents)
@@ -113,10 +124,8 @@ def index_spec_sections(sections: List[Dict[str, Any]]) -> str:
         )
         return collection_name
     except Exception as e:
-        logger.warning(
-            f"Spec indexing failed ({type(e).__name__}: {e}) — "
-            "the run continues without spec RAG."
-        )
+        logger.warning(f"Spec indexing failed ({type(e).__name__}: {e})")
+        drop_spec_collection(collection_name)
         return ""
 
 
@@ -154,5 +163,19 @@ def drop_spec_collection(collection_name: str) -> None:
         if client.collection_exists(collection_name):
             client.delete_collection(collection_name)
             logger.info(f"Dropped spec collection '{collection_name}'")
+        _LIVE.discard(collection_name)
     except Exception as e:
         logger.warning(f"Could not drop '{collection_name}' ({type(e).__name__}: {e})")
+
+
+def drop_live_spec_collections() -> None:
+    """Remove every collection this process created and has not dropped.
+
+    What a run that raised leaves behind: the finish node never ran, and the
+    caller does not know the name. Never raises.
+    """
+    for name in sorted(_LIVE):
+        drop_spec_collection(name)
+
+
+atexit.register(drop_live_spec_collections)

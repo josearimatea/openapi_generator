@@ -145,5 +145,5 @@ run lá.
 ## Depois
 
 R2 conforme o diagnóstico; P21 (regra anexada a uma operação `keep`/`discard`, só com legado),
-P23 (a coleção fica quando a execução falha), P8 e P9 (duas checagens determinísticas), P25
+P8 e P9 (duas checagens determinísticas), P25
 (README, NODES.md e docstrings no desenho atual).
