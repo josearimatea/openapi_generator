@@ -482,8 +482,9 @@ São contratos diferentes por definição. É candidato do Reflector, determiní
 relatório do modelo (`applied`/`skipped`/`removed`) passa a ser removido em
 qualquer profundidade (`_strip_report_keys`, que preserva chaves que são nomes,
 como uma propriedade chamada `removed`), com aviso no log
-(`tests/unit/test_correction_report_keys.py`). Falta o saneador da forma do
-documento (decisão em aberto: recusar e registrar, ou mover).
+(`tests/unit/test_correction_report_keys.py`). O que faltava em 12/nov (o saneador da
+forma) entrou em 16/nov, abaixo. **Estado (24/nov): consertado no código; falta só
+confirmar numa execução real** (a medição do PLANO, passo 5).
 
 **Consertado (16/nov):**
 - **shape check** (`utils/document_shape.py`), nos dois merges (Assembler e
@@ -736,7 +737,9 @@ finish → END) que remove a coleção, então todo host que monta o grafo a rem
 nunca chega ao `finish`. E o `finally` do `main.py` também não cobria esse caso,
 ao contrário do que o comentário dizia: com a exceção, `result` fica vazio e o nome
 da coleção é desconhecido. Coleções `spec_tmp_*` órfãs de execuções que falharam
-continuam possíveis, na CLI e fora dela.
+continuam possíveis, na CLI e fora dela. **Visto em 24/nov:** o Qdrant tinha duas
+(`spec_tmp_db1ce5c757ea`, `spec_tmp_0eb39241a1fd`). Falta a limpeza no caminho de erro
+(PLANO, "Depois").
 
 O docstring do Loader diz que o Assembler remove a coleção. Quem remove é o
 `finally` de `main.py:188-194`. O `openapi_chatbotUI` monta o grafo direto com

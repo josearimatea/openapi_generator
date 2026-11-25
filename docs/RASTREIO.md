@@ -41,6 +41,8 @@ Registro de atualizações:
 - 2026-11-24 — decisões da errata (lida por LLM em todos os nós, errata acima de tudo, YAML
   sempre válido) e do `oneOf` (prompt + checagem); P24 confirmado; a releitura mostra que a
   maioria dos problemas antigos é do fluxo daqui.
+- 2026-11-24 — consertados P24, o aborto sem RAG, P7/P3 e P29; a errata (P28) fica para
+  depois.
 
 ---
 
@@ -1299,3 +1301,31 @@ Decidido em seguida: o P7 se conserta parando de inventar (um `$ref` sem regra f
 e registrado), e uma execução sem RAG aborta em vez de seguir. Não há opção para desligar
 isso: um YAML feito sem contexto parece um resultado normal, e é por aí que uma medição se
 contamina sem ninguém ver.
+
+## 24/nov/2026 (fim) — quatro consertos antes de medir
+
+Com as decisões tomadas, o que distorcia a medição foi consertado, e o `oneOf` junto. A
+errata ficou para depois por decisão do usuário.
+
+**O anexo (P24)** saiu com uma flag que já existia: o `qdrant_3gpp_rag` sempre teve o
+`exclude`, e o generator nunca o passou. O número da spec sai do nome do arquivo, sem LLM,
+e a exclusão é por número, porque outra versão da mesma spec tem o mesmo anexo. Numa
+consulta real sobre o `CorrelatedNotification`, 7 dos 8 trechos que voltavam eram o YAML
+oficial; com a exclusão, nenhum. Fica a pergunta de quanto do resultado das medições
+antigas veio daí: todas rodaram com o anexo no alcance do modelo.
+
+**Sem RAG, a execução para.** O Loader confere as coleções antes de qualquer trabalho.
+
+**O P7** parou de inventar. O Patcher só define o que uma regra pede, o Reflector deixa de
+pedir a definição de um tipo sem regra e passa a acusar um schema sem regra, e o YAML lista
+as referências sem alvo. A checagem, rodada sobre o YAML de 20/set, acha exatamente os sete
+tipos que a releitura de setembro tinha contado à mão. É a primeira vez que esse defeito
+tem uma checagem, em vez de um número no relatório.
+
+**O `oneOf` (P29)** ganhou o mesmo par que o shape check: um prompt que ensina a forma, e
+um código que acusa sem mover. A forma vem da norma e não de preferência, e isso justifica
+uma checagem que exige uma posição só. No `allOf`, onde a norma aceita as duas posições, a
+checagem não entra.
+
+Nada disso foi medido numa execução real. O próximo passo é a medição da ProvMnS com o
+banco de 18/nov.
