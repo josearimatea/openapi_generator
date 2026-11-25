@@ -50,64 +50,95 @@ do encaixe depende da decisão sobre a errata.
    callbacks com `4XX` + `5XX`).
 5. Ponto de encaixe para o passo 3: a função recebe a forma escolhida (a tabela, por padrão).
 
+## Antes de medir — o que distorce a medição
+
+**Estado:** P24 confirmado no Qdrant (24/nov); o conserto do P7 e o aborto sem RAG **a
+confirmar** pelo usuário. Ordem proposta: este bloco, depois os passos 3 e 4, depois o 5.
+
+1. **P24:** passar o filtro `annex: false` em todas as consultas ao corpus compartilhado
+   (Planner, Patcher, Reflector, passo de `servers`). Teste: a consulta leva o filtro; com o
+   Qdrant no ar, nenhum trecho de anexo volta.
+2. **P7/P3 (a confirmar):** o Patcher define um schema só quando uma regra o tem como alvo; um
+   `$ref` local sem regra fica como está e vira lacuna registrada; a checagem do Reflector
+   deixa de pedir a definição de um tipo sem regra e passa a acusar um schema definido sem
+   nenhuma regra.
+3. **RAG em silêncio (a confirmar):** uma opção para a execução de medição abortar quando o
+   Qdrant ou a coleção faltam, em vez de seguir sem contexto.
+
 ## Passo 3 — A errata do generator (P28)
 
-**Estado:** a decidir antes de começar:
+**Estado:** decidido (24/nov), pronto para começar.
 
-1. como a errata muda a tabela do P27, entre (a) chamada estruturada com citação, (b) sem
-   chamada, com o Patcher seguindo a errata, e (c) uma seção que o código reconhece mais texto
-   livre (recomendada);
-2. a precedência: errata > banco de regras > texto da spec > YAML legado > convenções?
-3. o alcance: todos os nós com LLM, ou só as respostas de erro por enquanto.
-
-Desenho, a ajustar pelas decisões:
-
-1. Entrada `--aux PATH…` no `main.py`. O Loader lê os arquivos, corta cada um em 16.000
+1. **Entrada:** `--aux PATH…` no `main.py`. O Loader lê os arquivos, corta cada um em 16.000
    caracteres (como o rulesbank), registra o corte no log e grava o texto no estado
    (`user_errata`, declarado no `OpenAPIGenState`, senão o LangGraph o descarta).
-2. Um `ERRATA_BLOCK` compartilhado, com a precedência e com "uma escolha que segue a errata está
-   certa; onde ela cala, não decide nada", entra nos prompts do alcance decidido. O Reflector e
-   o Validator não marcam como erro o que segue a errata.
-3. A escolha das respostas de erro sai da errata pelo caminho decidido e chega à função do
-   passo 2.
-4. O `x-ai-generation` registra os arquivos de errata usados e o que deles virou decisão.
-5. A errata é a do generator. A do rulesbank não é passada para cá, porque o banco já a aplicou
-   (aviso do N.38b lá).
-6. Testes: sem errata, a tabela; com errata, cada forma; o texto chega aos prompts do alcance.
+2. **Bloco comum:** um `ERRATA_BLOCK` só, escrito uma vez, com:
+   - a precedência: a errata do usuário acima de tudo; depois banco > texto da spec > YAML
+     legado > convenções;
+   - "uma escolha que segue a errata está certa; onde ela cala, não decide nada";
+   - "cada entrada vale só para o que nomeia" (aviso do N.38b do rulesbank);
+   - "o YAML tem de sair válido".
+3. **Versão com errata de cada prompt:** montada pelo código, como o prompt de hoje mais o
+   bloco, nunca como cópia à mão. Sem errata, o prompt fica exatamente como está. Entram todos
+   os nós com LLM:
+   - Loader: capa (`info`) e `servers`;
+   - Planner: Pass 1, Phase A, Phase C;
+   - Patcher: construção e correção;
+   - Reflector: as três passadas;
+   - Validator: a revisão.
+4. **Respostas de erro (P27):** a tabela continua rodando. Sem errata, como hoje. Com errata, as
+   regras que ela deixa de fora vão ao Patcher marcadas como postas de lado pela convenção, para
+   escrever só se a errata pedir; o Reflector não as cobra, e aceita as que o Patcher escreveu
+   por causa da errata.
+5. **Validade:** uma entrada da errata que deixaria o YAML inválido não é aplicada dessa forma;
+   o gerador escreve a forma válida mais próxima, se houver, e registra o que não pôde aplicar.
+   Os candidatos de validade nunca são dispensados pela errata.
+6. **Registro:** o `x-ai-generation` guarda os arquivos de errata usados, as regras postas de
+   lado que o Patcher escreveu e o que da errata não pôde ser aplicado.
+7. **A errata é a do generator.** A do rulesbank não é passada para cá, porque o banco já a
+   aplicou.
+8. **Testes:** sem errata, cada prompt é igual ao de hoje; com errata, o bloco chega a todos os
+   prompts listados; as respostas de erro postas de lado chegam ao Patcher só com errata; o
+   corte de 16.000 caracteres.
 
 ## Passo 4 — Montar o `oneOf` do banco (P29)
 
-**Estado:** a decidir se entra antes da medição. Sem ele, o `Resource` sai errado.
+**Estado:** decidido (24/nov), opção (ii); entra antes da medição.
 
-1. Ensinar o Patcher ("SCHEMA COMPOSITION") a forma de 18/nov: o membro `object` de um
-   `oneOf`/`anyOf` é o objeto que as propriedades, o `required` e o `additionalProperties` do
-   raiz descrevem; a regra `anyOf` (ou `oneOf`) própria no raiz é o membro aninhado, não uma
-   palavra-chave solta.
-2. Avaliar se uma parte pode ser determinística: a montagem a partir da lista de membros e das
-   regras do raiz. Vira proposta, com os custos, antes de fazer.
-3. Com dois membros inline, sem como saber de quem é cada propriedade: não adivinhar; registrar
-   no `x-ai-generation`.
-4. Testes com o `Resource` do banco de 18/nov e com um caso de outra spec (FaultMnS
-   `ProbableCause`, `PerfMnS` `PerfMetricValue`).
+1. Ensinar o Patcher ("SCHEMA COMPOSITION") a forma de 18/nov: as propriedades, o `required` e
+   o `additionalProperties` do raiz vão no membro `object` do `oneOf`/`anyOf`; a regra `anyOf`
+   (ou `oneOf`) própria no raiz é o membro aninhado, não uma palavra-chave solta. O `Resource`
+   entra como exemplo (o exemplo de uma regra geral fica).
+2. Uma checagem em código, depois do Patcher, confere cada composição contra as regras do
+   schema e acusa ao Reflector a montagem errada (propriedade, `required` ou
+   `additionalProperties` no raiz quando há um membro `object`; uma composição do raiz ao lado
+   de outra, em vez de aninhada). Não move nada, como o shape check; o laço de correção pede o
+   conserto.
+3. Com dois membros `object`, sem como saber de quem é cada propriedade: não adivinhar;
+   registrar no `x-ai-generation`.
+4. Testes: o `Resource` do banco de 18/nov montado certo passa; montado errado é acusado; um
+   caso de outra MnS (FaultMnS `ProbableCause`, PerfMnS `PerfMetricValue`).
 
 ## Passo 5 — Rodar e medir
 
-**Estado:** ProvMnS possível depois dos passos 1–4; PerfMnS espera o run lá.
+**Estado:** ProvMnS possível depois de "Antes de medir" e dos passos 3 e 4; PerfMnS espera o
+run lá.
 
 1. ProvMnS com o banco de 18/nov (`rules_bank_28532-i20_full_20261118_201117.json`), copiado
    para `data/inputs/rules/ProvMnS/`, sem legado, com `--target ProvMnS`.
-2. Conferir como o `openapi_analysis` roda hoje sobre um YAML do generator e com que juiz,
-   antes de rodar.
+2. Conferir como o `openapi_analysis` roda hoje sobre um YAML do generator e com que juiz
+   (já está em `judge-v29`), antes de rodar.
 3. Medir as camadas 1 a 3; a 3 tem custo à parte.
 4. Atribuir cada diferença: do banco (R3), do generator (P3/P7, R2, P12–P15, P29) e o que os
    mecanismos novos fizeram (conteúdo retirado, lacunas declaradas, serialização, validade,
-   respostas de erro deixadas de fora).
-5. PerfMnS quando o rulesbank rodar a dela com `--aux`.
-6. Registrar no PROBLEMS e no RASTREIO.
+   respostas de erro deixadas de fora, errata).
+5. A mesma execução mostra o estado de R1, P10, P12, P13 e P15, e é a base para diagnosticar o
+   R2 (repetir só a chamada do Patcher do PUT, se o `NotifyEvent` degradar).
+6. PerfMnS quando o rulesbank rodar a dela com `--aux`.
+7. Registrar no PROBLEMS e no RASTREIO.
 
 ## Depois
 
-Sem ordem decidida: P21 (regra anexada a uma operação `keep`/`discard`), P23 (a coleção vaza
-quando a execução falha), P24 (o anexo pelo corpus compartilhado; conferir no Qdrant), P25 (README,
-NODES.md e docstrings no desenho atual), P3/P7 (tipos importados não declarados), R2
-(`NotifyEvent`), e as checagens do P8/P9.
+R2 conforme o diagnóstico; P21 (regra anexada a uma operação `keep`/`discard`, só com legado),
+P23 (a coleção fica quando a execução falha), P8 e P9 (duas checagens determinísticas), P25
+(README, NODES.md e docstrings no desenho atual).

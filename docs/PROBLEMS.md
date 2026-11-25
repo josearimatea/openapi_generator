@@ -21,9 +21,10 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-24 (rulesbank de 17–18/nov: o P26 fica a desfazer,
-banco de 18/nov, estados do R3; P27 `default` × `4XX`/`5XX` decidido, P28 errata do
-generator, P29 montar o `oneOf`; plano em [PLANO.md](PLANO.md)).
+Última atualização: 2026-11-24 (rulesbank de 17–18/nov: P26 desfeito, banco de
+18/nov, estados do R3; P27 `default` × `4XX`/`5XX` consertado; P28 errata do generator
+e P29 montar o `oneOf` decididos; P24 confirmado; releitura dos problemas antigos: a
+maioria é do fluxo daqui, não do banco; plano em [PLANO.md](PLANO.md)).
 Antes: 2026-11-16 (decisões de 12–13/nov do rulesbank e do analysis:
 D.10 substituída por N.37/A.7, estados do R3, P14, P16; P26 novo).
 Antes: 2026-11-12 (consertos rápidos: P10 parcial, P17, P18, P20, P22,
@@ -120,6 +121,8 @@ O caso original — o callback `notifyMOICreation` com `href: {}`,
 descrevem voltaram com P1. As que restam são `value` e `oldValue` dentro de
 tipos importados que o Patcher materializou localmente sabendo os nomes e não
 os tipos.
+
+*Atualização (24/nov):* continua sendo o P7; o conserto proposto lá resolve os dois.
 
 **É P7 se manifestando**, e não tem conserto próprio: quando o tipo deixar de
 ganhar definição local, a propriedade sem tipo vai junto.
@@ -251,6 +254,28 @@ desta entrada). **O maior dos que restam.** Em 20/set: 23 schemas contra os 16 d
 alvo — os 7 a mais são tipos importados com definição inventada. (A subseção abaixo
 cita 28 e 12: são os números de 19/set.)
 **Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.6 e §3.19(a).
+
+**Releitura (24/nov): o mecanismo é do fluxo daqui, e o banco só mudou quantas vezes ele
+age.** Dois pontos mandam definir um tipo que nenhuma regra define:
+
+- o prompt do Patcher (`patcher_prompts.py`, campo `components`) manda incluir um schema
+  "when this operation references it and the document does not define it yet";
+- o Reflector acusa "names a schema this document does not define" (`_structural_checks`),
+  e a correção atende acrescentando uma definição. Só as lacunas que o banco declara
+  (P16) escapam.
+
+No banco de 18/nov os `$ref` dos tipos importados vêm com o arquivo e
+`rules_never_completed` está vazio, então há menos `$ref` locais sem regra, mas qualquer
+um que sobrar (um tipo que o banco esqueceu, uma grafia trocada) ganha definição
+inventada como antes.
+
+**Conserto proposto (a confirmar, PLANO "Antes de medir"):** definir um schema só quando
+uma regra o tem como alvo (`components/schemas/<Nome>`). Um `$ref` local sem regra fica
+como está, visível, e é registrado como lacuna; uma checagem em código acusa ao Reflector
+um schema definido sem nenhuma regra. É a decisão de 10/nov (lacuna visível em vez de
+definição inventada), estendida a todo tipo sem regra e não só aos que o banco declara.
+Efeito esperado: o contador de `$ref` quebrados sobe, e os schemas inventados somem
+(e com eles o P3).
 
 ### O que mudou depois de P1
 
@@ -695,7 +720,21 @@ O docstring do Loader diz que o Assembler remove a coleção. Quem remove é o
 `build_openapi_gen_graph` e nunca a remove, então cada execução deixa uma coleção
 no Qdrant. O fim do grafo é o Validator → END; a remoção pode ir para lá.
 
-### P24 — O anexo pode entrar pelo corpus compartilhado (a verificar)
+### P24 — O anexo entra pelo corpus compartilhado *(confirmado 24/nov)*
+
+**Conferido no Qdrant (24/nov):** `3gpp_rel18_28` (a coleção padrão, `QDRANT_COLLECTION`)
+e `3gpp_rel18_all` têm **72 trechos do Anexo A da TS 28.532** cada, com
+`metadata.annex: true`: os YAMLs oficiais, entre eles o `TS28532_ProvMnS.yaml` (por
+exemplo o `CorrelatedNotification` inteiro, parte 13/20). As consultas do Planner
+(`planner.py:350`), do Patcher (`patcher.py:438` e `:738`) e do Reflector
+(`reflector.py:264`) passam sem `filters`. O modelo pode receber o YAML alvo no meio do
+contexto: copiar a resposta e inflar a medição. O campo para filtrar existe
+(`metadata.annex`).
+
+**É o primeiro a consertar antes de medir** (PLANO, "Antes de medir"): passar o filtro
+`annex: false` em todas as consultas ao corpus compartilhado.
+
+Texto de 10/nov:
 
 O `normative_only` protege só a coleção da execução. Planner, Patcher, Reflector e
 o passo de `servers` consultam `3gpp_rel18_28` (`QDRANT_COLLECTION`) **sem filtro**
@@ -806,6 +845,29 @@ Conserto: exemplos neutros, que mostrem a forma sem o valor de uma spec real.
 
 ---
 
+## Releitura de 24/nov — o que é do fluxo daqui e o que depende do banco
+
+Em 24/nov eu tinha dito que a maioria dos problemas antigos só se resolveria depois de
+medir, porque dependia do banco. Relidos contra o código, quase todos são defeitos do fluxo
+do generator. O banco mudou só as entradas de alguns (a origem do P9, parte do P7) e
+R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
+
+| Problema | O que está errado no fluxo | Conserto daqui | Quando |
+|---|---|---|---|
+| P24 | consultas ao corpus compartilhado sem filtro; o Anexo A da 28.532 (os YAMLs oficiais) está lá | filtro `annex: false` em todas as consultas | antes de medir (confirmado) |
+| P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (a confirmar) |
+| RAG em silêncio | sem o Qdrant, `retriever.py` devolve `[]` e segue | opção para abortar a execução de medição | antes de medir (a confirmar) |
+| R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |
+| P21 | regra anexada a uma operação `keep`/`discard` nunca é escrita | corrigir o anexo nesses casos (só com legado) | depois |
+| P23 | a coleção `spec_tmp_*` fica quando a execução falha | limpeza também no caminho de erro | depois |
+| P8, P9 | nenhuma guarda contra trocar a grafia de callback × schema, ou um erro apontar para o schema de sucesso | duas checagens determinísticas para o Reflector | depois |
+| P10 | consertado em boa parte (relatório removido, shape check) | confirmar | com a medição |
+| P25 | README, NODES.md e docstrings no desenho antigo | atualizar | depois |
+
+A ordem está em [PLANO.md](PLANO.md); os itens "a confirmar" esperam o usuário.
+
+---
+
 ## P27–P29 — O que cabe ao generator depois das decisões de 12–18/nov (24/nov/2026)
 
 ### P27 — `default` × `4XX`/`5XX`: o generator escreve o item mais certo de cada caso
@@ -846,42 +908,81 @@ declarou); seguir a recomendação do juiz por operação (chamada de LLM, menos
 
 ### P28 — O generator não tem errata do usuário
 
-**Estado:** decidido que terá (24/nov); desenho com pontos a decidir (PLANO, passo 3).
+**Estado:** decidido (24/nov), a implementar (PLANO, passo 3).
 
 O rulesbank tem `--aux`: um ou mais arquivos markdown com texto livre, cada um cortado em
 16.000 caracteres, num bloco único (`ERRATA_BLOCK`, `prompts/user_context.py` lá) que entra
-igual em todos os prompts que decidem uma regra. A precedência lá é errata > texto da
-spec > YAML legado > convenções, e uma regra que segue a errata nunca é julgada de novo
-contra o texto. Aqui não há entrada nenhuma: o `main.py` só tem `--spec-doc`,
-`--rules-bank`, `--target`, `--legacy-openapi` e `--output`. A errata passa a ser a forma
-de o usuário mudar a convenção do P27, e qualquer outra instrução sobre o YAML.
+igual em todos os prompts que decidem uma regra. Uma regra que segue a errata nunca é
+julgada de novo contra o texto. Aqui não havia entrada nenhuma: o `main.py` só tem
+`--spec-doc`, `--rules-bank`, `--target`, `--legacy-openapi` e `--output`.
 
-Dois avisos do rulesbank:
+**Decisões do usuário (24/nov):**
 
-- **"Sem chamada nova" (13/nov lá).** Uma chamada que distribuísse cada entrada da errata
-  foi avaliada e descartada: decidir onde vale cada entrada é uma decisão nova, que pode
-  falhar sem aviso.
-- **N.38b lá.** Com a errata em todos os prompts, as renomeações de tipo foram aplicadas
-  também aos nomes das notificações. A errata precisa dizer a que se aplica cada entrada.
-  Por isso a errata do generator é **dele**: a errata do rulesbank não vem para cá, porque
-  o banco já a aplicou e ela seria aplicada duas vezes.
+1. **A errata é lida por LLM, como no rulesbank.** Foi descartado um formato fixo que o
+   código lesse direto (por exemplo uma seção `## Error responses` com `form: ranges`): o
+   usuário pode errar o formato, e essa é a falha mais fácil de acontecer. Também foi
+   descartada uma chamada extra que traduzisse a errata numa instrução estruturada (é a
+   chamada que o rulesbank descartou em 13/nov: uma decisão nova que falha sem aviso).
+2. **Todos os nós com LLM leem a errata:** Loader (capa e `servers`), Planner (Pass 1,
+   Phase A, Phase C), Patcher (construção e correção), Reflector e Validator. Com um alcance
+   parcial, um nó que não vê a errata "corrige de volta" o que veio dela: foi o que
+   aconteceu no rulesbank em 09/nov (o Reflector marcou o 204 do PATCH, que vinha da
+   errata, por não estar na seção).
+3. **Cada prompt tem uma versão com errata.** Para não manter duas cópias à mão (são uns
+   10 prompts, e um conserto feito num e esquecido na cópia é o padrão que já se viu aqui),
+   o código monta a versão com errata como o prompt de hoje mais um bloco comum. Sem
+   errata, o prompt fica exatamente como está.
+4. **Precedência:** a errata do usuário é sempre a maior. Depois: banco de regras > texto
+   da spec > YAML legado > convenções.
+5. **O YAML tem de sair válido.** A validade (forma OpenAPI 3.0, `$ref` local com alvo,
+   regras semânticas; `utils/openapi_validity.py`) não é uma fonte na precedência: é uma
+   exigência sobre o resultado. Uma entrada da errata que deixaria o YAML inválido não é
+   aplicada dessa forma; o gerador escreve a forma válida mais próxima, se houver, e
+   registra no `x-ai-generation` o que não pôde ser aplicado e por quê.
 
-**A decidir:**
+**As respostas de erro com errata (P27).** A tabela continua rodando. Sem errata, as
+regras que ela deixa de fora não chegam ao Patcher, como hoje. Com errata, elas não são
+apagadas: vão ao Patcher marcadas como postas de lado pela convenção, para escrever só se
+a errata pedir. Se a errata não falar de respostas de erro, vale a convenção; se pedir os
+ranges, o Patcher os escreve, e o Reflector, que também lê a errata, aceita. O
+`x-ai-generation` registra os arquivos de errata usados e as regras postas de lado que o
+Patcher escreveu.
 
-1. **Como a errata muda a tabela do P27**, que é determinística:
-   - (a) uma chamada estruturada no Planner, só quando há errata, exigindo a citação literal
-     e registrando no `x-ai-generation`;
-   - (b) sem chamada: com errata, o Planner não tira nada e o Patcher segue a errata;
-   - (c) sem chamada e sem LLM: a errata tem uma seção que o código reconhece (por exemplo
-     `## Error responses` com `default`, `ranges` ou `both`), e o resto é texto livre que vai
-     aos prompts. É a recomendada.
-2. **Precedência:** errata > banco de regras > texto da spec > YAML legado > convenções?
-3. **Alcance:** em todos os nós com LLM (Planner, Patcher, Reflector, Validator), como no
-   rulesbank, ou só na escolha das respostas de erro por enquanto?
+**Dois avisos do rulesbank que entram no desenho:**
+
+- **N.38b lá:** com a errata em todos os prompts, as renomeações de tipo foram aplicadas
+  também aos nomes das notificações. O bloco diz que cada entrada vale só para o que nomeia.
+- **A errata é a do generator.** A do rulesbank não vem para cá: o banco já a aplicou, e
+  ela seria aplicada duas vezes.
+
+As checagens em código (shape, validade, serialização, lacunas declaradas) continuam; os
+candidatos que geram são julgados pelo Reflector já com a errata, menos a validade, que
+vale sempre.
 
 ### P29 — O Patcher não monta o `oneOf` que o banco passou a escrever (N.31 lá)
 
-**Estado:** aberto; a decidir se entra antes da medição (PLANO, passo 4).
+**Estado:** decidido (24/nov), a implementar antes da medição (PLANO, passo 4).
+
+**A norma decide a montagem (análise de 24/nov).** No `oneOf` a instância casa com uma e só
+uma alternativa, no `anyOf` com uma ou mais (OpenAPI 3.0.1, Schema Object; TS 29.501
+5.2.4.5), e palavras-chave no mesmo nível de um schema valem todas ao mesmo tempo. Testado
+com um validador JSON Schema (os `$ref` externos trocados por um schema local):
+
+| Instância | Oficial: propriedades no membro `object`, `anyOf` aninhado | Errada: propriedades no raiz, `anyOf` ao lado do `oneOf` |
+|---|---|---|
+| recurso genérico `{id}` | válida | inválida (o `anyOf` do raiz exige um NRM) |
+| recurso de NRM | válida | inválida (exige `id` e casa com os dois membros do `oneOf`) |
+
+A forma errada recusa todos os recursos; a única leitura das regras do banco é a oficial.
+A camada 1 do `openapi_analysis` dava as mesmas 8 regras para as duas montagens (endereça
+tudo pelo raiz); o usuário informou em 24/nov que o conserto lá já foi feito
+(`judge/group_parts.py` trata as chaves de um membro inline escritas no raiz).
+
+**Decisão do usuário (24/nov): opção (ii).** O prompt do Patcher aprende a forma, e uma
+checagem em código confere a montagem e acusa ao Reflector, sem mover nada, como o shape
+check. Descartadas: (i) só o prompt (um erro do LLM passaria sem ninguém ver fora das
+execuções medidas) e (iii) o código montar sozinho (move conteúdo, contra o que foi
+decidido para o shape check).
 
 Em 18/nov o rulesbank convencionou como escrever uma composição (RASTREIO de lá,
 "`oneOf`/`anyOf` como regra"; é a forma em que o `openapi_analysis` extrai):

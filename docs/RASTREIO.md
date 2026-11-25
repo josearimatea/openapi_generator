@@ -38,6 +38,9 @@ Registro de atualizações:
 - 2026-11-24 — o rulesbank desfaz a retirada dos exemplos e o P26 daqui fica a desfazer;
   `default` × `4XX`/`5XX` decidido (P27); a errata do generator (P28) e o `oneOf` (P29)
   entram no plano (`PLANO.md`, novo).
+- 2026-11-24 — decisões da errata (lida por LLM em todos os nós, errata acima de tudo, YAML
+  sempre válido) e do `oneOf` (prompt + checagem); P24 confirmado; a releitura mostra que a
+  maioria dos problemas antigos é do fluxo daqui.
 
 ---
 
@@ -1251,3 +1254,43 @@ de lado: o Patcher só sabe montar o `allOf`.
 **O plano.** A ordem e o como de cada passo ficam num documento novo, `PLANO.md`: desfazer
 o P26, a tabela, a errata, o `oneOf`, e depois medir a ProvMnS com o banco de 18/nov pelo
 analysis. A PerfMnS espera o run de lá.
+
+## 24/nov/2026 (continuação) — a errata é lida por LLM, e os problemas antigos eram daqui
+
+**A errata.** Propus que a escolha das respostas de erro viesse de uma seção de formato
+fixo, lida pelo código, para manter a seleção determinística. O usuário recusou pelo motivo
+que mais pesa na prática: quem escreve a errata é uma pessoa, e errar o formato é a falha
+mais fácil de acontecer. Um formato que o código não reconhece faz a instrução sumir sem
+aviso, e isso é pior que um LLM interpretando mal, porque o LLM ao menos lê o texto. A
+errata passa a ser lida por LLM, como no rulesbank, e por **todos** os nós que usam LLM. O
+alcance parcial já foi testado lá e falhou: o nó que não vê a errata corrige de volta o que
+veio dela. Cada prompt ganha uma versão com errata, montada pelo código a partir do prompt
+de hoje e de um bloco comum, para que um conserto num prompt não precise ser repetido numa
+cópia. A tabela das respostas de erro continua valendo quando a errata cala. Com errata, as
+regras postas de lado deixam de ser apagadas e vão ao Patcher, que as escreve se a errata
+pedir.
+
+**Precedência e validade.** Eu tinha posto a validade OpenAPI acima da errata na lista de
+precedência. O usuário corrigiu a ordem (a errata do usuário é sempre a maior), e a
+discussão mostrou que a validade nunca coube na lista: ela não diz o que vai no YAML,
+confere o resultado. Fica como exigência: uma entrada da errata que deixaria o YAML inválido
+não é aplicada daquela forma, e o que não se aplicou fica registrado.
+
+**O `oneOf` pela norma.** Antes de propor opções, conferi a norma. No `oneOf` a instância
+casa com uma e só uma alternativa, e palavras-chave no mesmo nível de um schema valem todas
+juntas. Com um validador, a montagem errada do `Resource` (propriedades no raiz, `anyOf`
+ao lado do `oneOf`) recusa tanto o recurso genérico quanto o de NRM. A camada 1 do analysis
+dava o mesmo resultado para as duas montagens; o conserto lá já tinha sido feito. Decidido:
+o Patcher aprende a forma, e uma checagem em código acusa a montagem errada sem mover nada,
+como o shape check.
+
+**Os problemas antigos.** Eu tinha deixado os problemas antigos para depois da medição,
+como se a maioria dependesse do banco. Relidos contra o código, quase todos são do fluxo
+daqui. O mais grave estava marcado "a verificar" desde 10/nov e se confirmou numa consulta
+ao Qdrant. O corpus compartilhado que o Planner, o Patcher e o Reflector consultam sem
+filtro tem os 72 trechos do Anexo A da 28.532, ou seja, os YAMLs oficiais, e o modelo
+pode receber a resposta no contexto. O P7 também não é do banco: o próprio prompt do
+Patcher manda definir todo tipo referenciado que o documento não define, e a checagem do
+Reflector pede o mesmo. O banco só reduziu quantas vezes isso acontece. É a mesma lição de
+10/nov com outro rosto: atribuir um defeito ao outro lado sem reler o código daqui faz
+ele parecer resolvido quando só mudou de tamanho.
