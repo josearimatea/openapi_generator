@@ -43,6 +43,8 @@ Registro de atualizações:
   maioria dos problemas antigos é do fluxo daqui.
 - 2026-11-24 — consertados P24, o aborto sem RAG, P7/P3 e P29; a errata (P28) fica para
   depois.
+- 2026-11-24 — primeira execução com o banco de 18/nov: 59% de contrato, 4 schemas
+  perdidos; o contexto dos modelos é em boa parte ruído; proposta de uma peça por chamada (P30–P32).
 
 ---
 
@@ -1329,3 +1331,42 @@ checagem não entra.
 
 Nada disso foi medido numa execução real. O próximo passo é a medição da ProvMnS com o
 banco de 18/nov.
+
+## 24/nov/2026 (noite) — a primeira execução, e por que o modelo erra tanto
+
+A primeira execução com o banco de 18/nov e os consertos do dia deu 59% de contrato na
+conferência rápida (42% em 20/set), sem schema inventado e com o `Resource` composto
+certo, mas com 4 schemas perdidos e um laço de correção que não convergiu. O log mostrou a
+sequência. Na construção, uma resposta grande pôs schemas dentro de outro schema e o
+`required` dentro de `properties`. Na correção, o modelo devolveu os schemas no lugar errado
+nas três rodadas. E o revisor não entendia dois dos erros, porque a mensagem de validade
+mostrava o ramo errado.
+
+Propus um conserto por sintoma (A a F), e o usuário perguntou a coisa certa: por que se
+erra tanto, e se o agente precisa reconstruir tudo. A investigação respondeu com três
+coisas que não estavam à vista.
+
+A primeira: o contexto. O Patcher recebia trechos de outra especificação (um relatório
+técnico com propostas de CR) e da solução YANG em vez da REST. O Planner recebia, em cada
+chamada, dezenas de milhares de caracteres da referência OpenAPI buscados pelo nome de um
+tipo 3GPP, e para "Resource" voltava o *External Documentation Object*. Enquanto isso, cada
+regra já traz a cláusula de onde veio, o Loader já tem todas as seções da spec, e o corpus
+já marca qual cláusula define cada tipo. Nada disso era usado. O RAG mudou de forma e o
+generator continuou fazendo busca por similaridade com frases soltas.
+
+A segunda: o tamanho. A Phase C, o conserto do P1 em setembro, pendura cada schema em todas
+as operações que o usam. O PUT recebeu 70 regras, e as 118 regras viraram 188 entregas.
+Os erros desta execução estão na maior resposta (8 schemas de uma vez), como o R2 de 20/set
+estava na resposta de 17.
+
+A terceira: a correção reescreve. O contrato manda devolver o bloco inteiro para trocar uma
+folha, e cada reescrita é uma chance de estragar o que estava certo ou de pô-lo no lugar
+errado.
+
+A resposta comum aos três é uma lógica só, e não mais um conserto: cada chamada escreve uma
+peça pequena, com só o contexto dela, e o código decide onde a peça vai. Fica junto só o
+que tem o mesmo endereço (um schema e a sua composição). A separação é exata, porque sai do
+endereço que a regra já traz, e torna desnecessária a única decisão de LLM da Phase C, que
+nesta execução errou o `NotifyEvent`. O custo é ter mais chamadas, menores, e uma mudança
+de desenho que precisa ser medida contra esta execução, porque o P1 já mostrou que mexer na
+distribuição das regras pode derrubar o resultado.

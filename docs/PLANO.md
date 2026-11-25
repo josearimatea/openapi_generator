@@ -124,6 +124,23 @@ depois por decisão do usuário), depois o 5.
 4. Testes: o `Resource` do banco de 18/nov montado certo passa; montado errado é acusado; um
    caso de outra MnS (FaultMnS `ProbableCause`, PerfMnS `PerfMetricValue`).
 
+## Passo 4b — A primeira execução e o que ela mostrou (P30–P32)
+
+**Estado:** a execução de 24/nov foi feita (`provmns_20261124_215042.yaml`; 59% de contrato
+na conferência rápida, 4 schemas faltando, o laço não convergiu). A medição pelo
+`openapi_analysis` espera os consertos abaixo. **Ordem a decidir com o usuário.**
+
+1. **P32, uma peça por chamada** (a proposta principal): schemas, operações e callbacks em
+   chamadas próprias, o código decidindo o lugar; contexto por peça (as cláusulas de origem
+   das regras, a referência OpenAPI pelo construto); conferência por peça; correção por edição
+   por lugar. A Phase C sai.
+2. **P31, contexto:** o padrão de nome de schema com `-` e `.`; a referência OpenAPI nunca por
+   nome 3GPP. (O resto do P31 entra no P32.)
+3. **P30, consertos pontuais:** B (shape check dentro do schema), C (`required: []`), D
+   (`_locate` com índice de lista), E (mensagem de validade), F (log em DEBUG). O A só se o
+   P32 não for feito.
+4. Gerar de novo e comparar com a execução de 24/nov; depois o passo 5.
+
 ## Passo 5 — Rodar e medir
 
 **Estado:** ProvMnS possível depois de "Antes de medir" e dos passos 3 e 4; PerfMnS espera o

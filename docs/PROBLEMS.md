@@ -21,7 +21,10 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-24 (rulesbank de 17–18/nov: P26 desfeito, banco de
+Última atualização: 2026-11-24, noite (primeira execução com o banco de 18/nov: P30
+os defeitos e os consertos A–F, P31 o contexto que os modelos recebem, P32 a proposta de
+uma peça por chamada; plano em [PLANO.md](PLANO.md)).
+Antes: 2026-11-24 (rulesbank de 17–18/nov: P26 desfeito, banco de
 18/nov, estados do R3; P27 `default` × `4XX`/`5XX` consertado; P28 errata do generator
 e P29 montar o `oneOf` decididos; P24 confirmado; releitura dos problemas antigos: a
 maioria é do fluxo daqui, não do banco; plano em [PLANO.md](PLANO.md)).
@@ -54,6 +57,16 @@ mesma spec (`28532-i20.md`), mesmo alvo
 | `components` dentro de `paths` | sim | sim | **não** |
 | Laço de correção | 3 rodadas, pendências | 3 rodadas, 8 pendentes | **2 rodadas, converge** |
 | Custo / tempo | US$ 0,166 / 537s | US$ 0,143 / 358s | **US$ 0,096 / 234s** |
+
+**Execução de 24/nov (banco novo; não comparável linha a linha com as de cima).** Banco de
+18/nov (`rules_bank_28532-i20_full_20261118_201117.json`, 126 regras), mesma spec, sem legado,
+`--target ProvMnS`, com todos os consertos até `58eb91e`. Saída
+`data/outputs/test_pipeline/provmns_20261124_215042.yaml`, log
+`data/outputs/logs/run_provmns_20261124_215042.log`. Conferência rápida (`eval`): contrato
+**113/191 (59%)**, metadata 5/7, schemas do alvo **12/16** (faltam `MoiChange`, `NotifyEvent`,
+`NotifyMoiAttributeValueChanges`, `NotifyMoiChanges`), 0 schemas inventados, 70/70 `$ref`
+sozinhos. Laço: **3 rodadas, 4 correções pendentes, não convergiu**. 50 chamadas, US$ 0,214,
+350 s. Ainda não medida pelo `openapi_analysis`. Defeitos e causas: P30, P31.
 
 A coluna de 20/set é a execução mais saudável até aqui — o laço converge
 sozinho pela primeira vez, sem `$ref` quebrado e sem corrupção estrutural — e
@@ -1073,6 +1086,149 @@ certo.
 `ThresholdLevelInd`: `up` num, `down` no outro), as regras endereçadas pelo raiz não dizem
 de qual membro é cada propriedade. Aí o generator não tem como remontar; registrar e não
 adivinhar.
+
+---
+
+## P30–P32 — A primeira execução com o banco de 18/nov (24/nov/2026)
+
+### P30 — Os defeitos da execução de 24/nov e os consertos pontuais (A–F)
+
+**Estado:** diagnosticado pelo log e pelo YAML; consertos propostos, não feitos.
+
+**O que funcionou:** o anexo da 28.532 ficou fora de todas as buscas (P24); as 8 regras
+`4XX`/`5XX` dos métodos ficaram de fora e registradas, os callbacks mantiveram os ranges
+(P27); nenhum schema inventado (P7); o `Resource` saiu com o `oneOf` montado certo (P29),
+com um erro dentro dele (abaixo).
+
+**Os cinco defeitos, todos do generator:**
+
+1. **Faltam 4 schemas que têm regra** (`MoiChange`, `NotifyEvent`,
+   `NotifyMoiAttributeValueChanges`, `NotifyMoiChanges`). Em duas etapas:
+   - na construção, uma resposta escreveu schemas **dentro** do `CorrelatedNotification`: a
+     rodada 1 da correção removeu `components.schemas.CorrelatedNotification.MoiChange`,
+     `.NotifyMoiChanges`, `.NotifyEvent`, `.CmNotificationTypes`, `.ScopeType`,
+     `.SourceIndicator` e `.Insert`. O shape check só olha o primeiro nível de
+     `components`, então isso entrou;
+   - na correção, nas 3 rodadas, o modelo devolveu esses schemas (e na 3ª o `Resource`) em
+     `components.<Nome>`, e o shape check barrou todos. O contrato da saída tem `components`
+     livre; a descrição pede "under `schemas`", nada obriga. O log não mostra se o próprio
+     Validator mandou pôr ali (não registra o texto das correções).
+2. **Palavras do schema dentro de `properties`:** o `required` do `CorrelatedNotification`
+   e o `additionalProperties` do `Resource`. É o mesmo erro de chave fechada fora do lugar
+   da construção (o modelo não fechou `properties`; nos schemas aninhados, também não fechou
+   o schema). O laço não consertou em 3 rodadas, pelos defeitos 4 e 5 e porque o `Resource`
+   corrigido voltou em `components.Resource`.
+3. **`Scope` com `required: []`**, inválido em OpenAPI 3.0 (a lista precisa de um item). Vem
+   da regra do banco (o resíduo do N.8 aceito lá); lista vazia quer dizer "nada é
+   obrigatório", e o certo é não escrever o `required`.
+4. **A remoção declarada não entende índice de lista:** `components.schemas.Resource.oneOf[0].required`
+   não é encontrado pelo `_locate` (conferido com o YAML final).
+5. **A validade mostra o ramo errado do erro:** para um schema inválido, o validador tenta
+   Schema e Reference, e o `best_match` escolheu o ramo Reference. O revisor recebeu
+   `'$ref' is a required property`; os erros reais eram `Scope.required: [] should be
+   non-empty` e `CorrelatedNotification.properties.required` não é um schema.
+
+**Os consertos pontuais propostos (A–F), um por defeito.** São consertos, não erros; só o B
+é uma checagem.
+
+| | Conserto | Defeito |
+|---|---|---|
+| A | contrato tipado: a saída do Patcher tem um campo `schemas`, e o código os põe em `components.schemas` | 1, na correção |
+| B | shape check dentro do schema: chave que não é campo de Schema Object, ou valor que não é schema dentro de `properties`, sai do documento e vai à revisão com o conteúdo; propriedade chamada `additionalProperties`/`required` quando a regra endereça essa palavra ao próprio schema é acusada | 1 e 2, na construção |
+| C | o guia do tipo de regra diz que `required: []` é "nada obrigatório" e não se escreve | 3 |
+| D | o `_locate` entende índice de lista (`oneOf[0]`) | 4 |
+| E | a validade mostra o erro mais profundo, não o do ramo Reference | 5 (e sem ele o laço não entende 2 e 3) |
+| F | log em DEBUG do texto de cada correção do Validator e dos nomes de schema de cada fragmento | o que o log de hoje não deixou provar |
+
+Cada um conserta um sintoma. A causa comum de 1 e 2 é a resposta grande (P32). Com a
+proposta do P32, o A deixa de ser necessário (o código decide o lugar); B, C, D, E e F ficam.
+O E vem da porta da camada 2 do `openapi_analysis`: a conferir se lá o `best_match` tem o
+mesmo efeito.
+
+### P31 — O contexto que os modelos recebem é, em boa parte, errado ou ruído
+
+**Estado:** conferido em 24/nov (buscas reproduzidas com as mesmas consultas da execução).
+
+| Onde | O que recebe | Evidência |
+|---|---|---|
+| Patcher, trechos da spec | 4 trechos do corpus da série 28 inteira, pela consulta "método path — dois nomes" | PUT e PATCH: trechos da **TS 28.831** (relatório técnico, propostas de CR para `modifyMOIAttributes`); GET e DELETE: o mapeamento **YANG/Netconf** (12.1.3), não a solução REST. Nada sobre os schemas que a chamada escreve |
+| Planner, referência OpenAPI | consulta com o nome 3GPP ("Resource", "Insert", "GET /{className}={id} — getMOIAttributes") | para "Resource" volta o *External Documentation Object*; 16 a 20 mil caracteres sem relação em cada uma das ~20 chamadas da Phase A e da Phase C |
+| Phase C | um LLM decide quais operações usam um schema | errou o `NotifyEvent` ("no operation claims it"), que a regra do callback `notifyEvent` do PUT referencia |
+| A spec da execução | o Loader tem todas as seções normativas (`parsed_spec_sections`) e um índice próprio | só a capa e o `servers` usam; o `parsed_spec_sections` não é lido por nenhum nó |
+| Nome de schema | `_rule_group_key` aceita `[A-Za-z0-9_]+` | um nome com `-` ou `.` (os NRM têm `resources-nrNrm`) não é agrupado: a regra vira `unplaced-rules` |
+
+**Não está adaptado à forma nova do RAG.** O `qdrant_3gpp_rag` indexa por trecho
+`spec_number`, `clause`, `defines` e `annex` (por exemplo, `MoiChange` definido em
+12.1.1.4.1a.4, `CorrelatedNotification` em 12.1.1.4.1a.3). E **cada regra traz a cláusula de
+origem** (`section_title`, "12.1.1.4.1a.3 Type CorrelatedNotification") e a frase
+(`rule_text`); ao Patcher só chega a frase. O contexto exato de uma chamada são as cláusulas
+de origem das regras que ela recebe, que o generator já tem pelo número, sem busca por
+similaridade.
+
+**Junto com o tamanho:** cada chamada do Patcher recebeu as regras da operação somadas às de
+todos os schemas ligados a ela pela Phase C (GET 49, PUT 70, PATCH 54, DELETE 15: 188
+entregas para 118 regras; o mesmo schema a 3 ou 4 chamadas), e o documento inteiro como
+"document so far".
+
+### P32 — Proposta: uma peça por chamada, e o código monta o documento
+
+**Estado:** proposta (24/nov), a decidir a ordem com o usuário.
+
+**Por que.** Hoje o Planner pendura cada schema nas operações que o usam (o conserto do P1,
+19/set), e cada chamada do Patcher escreve uma operação e os schemas novos dela numa resposta
+só. Os erros desta execução se concentram na maior resposta (PATCH: 1 path e 8 schemas), como
+o R2 em 20/set (17 schemas numa resposta). Na correção, o contrato é "a path item you return
+replaces that path item, a schema you return replaces that schema": para consertar uma folha,
+o modelo reescreve o bloco inteiro (o `Resource` com os 19 `$ref`), e foi assim que blocos
+voltaram no lugar errado.
+
+**A lógica:** cada chamada do LLM escreve uma peça pequena, com só o contexto dela, e o
+código decide onde a peça vai e monta o documento.
+
+1. **Uma peça por chamada:** um schema; uma operação, só com as regras dela (parâmetros, corpo,
+   respostas); um callback.
+2. **O modelo não decide o lugar:** o endereço sai do grupo da regra
+   (`schema:MoiChange` → `components.schemas.MoiChange`); a chamada devolve só o conteúdo, e o
+   código o põe no endereço.
+3. **Cada chamada recebe só o que precisa:** as regras da peça; as cláusulas de origem dessas
+   regras, pelo número de `section_title`, a partir das seções do Loader; os nomes dos outros
+   schemas, para os `$ref`, sem o conteúdo; a parte da referência OpenAPI daquele construto
+   (*Schema Object*, *Parameter Object*), nunca buscada por nome 3GPP. A busca por
+   similaridade fica só como complemento, filtrada pela spec gerada e sem o anexo.
+4. **Conferência por peça, antes de juntar:** shape check e validade na peça; uma peça errada
+   é refeita sozinha. A correção depois da revisão vira **edição por lugar** (ação, lugar e
+   valor, por correção, como o Validator já entrega), aplicada pelo código sobre o YAML
+   anterior, sem reescrever o bloco.
+
+**O que fica junto e o que separa:**
+
+- **junto**, o que tem o mesmo endereço: um schema e a composição dele (o `oneOf`/`anyOf`, o
+  membro `object` com as propriedades e o membro aninhado são todos do schema raiz);
+- **como contexto, só para leitura**, o que a peça precisa ver: o pai de um `allOf` local (o
+  prompt manda não repetir as propriedades herdadas) e os nomes dos outros schemas. No banco
+  de 18/nov os cinco `allOf` herdam de `NotificationHeader`, externo;
+- **separado**, o resto: um schema não depende do conteúdo de outro, só do nome, que vem na
+  regra. Schemas da mesma família (`NotifyMoiCreation`, `NotifyMoiDeletion`, …) ficam
+  separados também: juntá-los volta à resposta grande; a coerência entre eles vem das regras
+  de mesma forma e do mesmo prompt, e o que divergir aparece na revisão.
+
+**A separação é exata:** as 59 regras de schema do banco são endereçadas a
+`components/schemas/<Nome>`, e o agrupamento já sai do endereço por código. A Phase C (o LLM
+que liga schema e operação) deixa de ser necessária. Duas condições: o banco seguir o contrato
+de endereço (59 de 59 hoje; uma regra fora dele aparece em `unplaced-rules`) e o padrão de nome
+aceitar `-` e `.` (P31).
+
+**O custo:**
+
+- **mais chamadas:** na ProvMnS, umas 25 na construção (16 schemas, 4 operações, 5 callbacks),
+  contra 4 hoje. Cada uma é bem menor, e nenhuma repete o documento inteiro nem 70 regras; o
+  total de tokens tende a cair. As chamadas de schema são independentes e podem rodar em
+  paralelo;
+- **coerência entre peças**, como o estilo das descrições. Os nomes não são problema: os
+  `$ref` vêm das regras;
+- **mudança de desenho** no Planner, no Patcher e no grafo. Precisa ser medida contra a
+  execução de 24/nov (59% de contrato na conferência rápida), porque o P1 mostrou que mexer na
+  distribuição das regras pode derrubar o resultado.
 
 ---
 
