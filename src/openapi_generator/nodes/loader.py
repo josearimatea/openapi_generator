@@ -15,6 +15,8 @@ Responsibilities:
    shape, so it is read by an LLM rather than matched against a pattern.
 3. Initialize loop counters and the empty accumulators consumed by the
    per-operation loop.
+4. Name what every search of the shared corpus leaves out: the annexes of this
+   specification, which hold its finished OpenAPI documents (rag_exclude).
 
 Inputs (state):
     spec_doc_path       (str)         — path to the 3GPP markdown
@@ -29,6 +31,8 @@ Outputs (state):
     validated_fragments_by_op = {}
     validation_errors         = []
     final_openapi             — deep copy of legacy OR seeded skeleton
+    spec_collection           — this run's index of the specification
+    rag_exclude               — the annexes of this specification, by number
 """
 
 import copy
@@ -225,7 +229,17 @@ def _seed_final_openapi(
 def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     # retriever unused; llm is used only to read the cover page (see
     # _document_blocks) — the rest of this node is deterministic.
+    from openapi_generator.rag.retriever import target_annex_exclusion
+
     spec_path = state.get("spec_doc_path", "")
+    rag_exclude = target_annex_exclusion(spec_path)
+    if rag_exclude:
+        logger.info(f"Loader → RAG leaves out the annexes of TS {rag_exclude[0]['spec_number']}")
+    else:
+        logger.warning(
+            f"Loader → no specification number in the file name {Path(spec_path).name!r}; "
+            "the shared corpus is searched with its annexes"
+        )
     parsed_sections: List[Dict[str, Any]] = []
     spec_text = ""
     cover_text = ""
@@ -267,13 +281,14 @@ def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     # Index this specification before anything reads it. Some questions can
     # only be answered from the document at hand — what it calls the service,
     # where it says the service is hosted — and they are answered by meaning
-    # rather than by pattern. The collection lasts this run; the Assembler
+    # rather than by pattern. The collection lasts this run; the finish node
     # drops it when the document is final.
     spec_collection = index_spec_sections(parsed_sections) if parsed_sections else ""
 
     return {
         "parsed_spec_sections": parsed_sections,
         "spec_collection": spec_collection,
+        "rag_exclude": rag_exclude,
         "current_op_idx": 0,
         "op_iteration_count": 0,
         "validated_fragments_by_op": {},

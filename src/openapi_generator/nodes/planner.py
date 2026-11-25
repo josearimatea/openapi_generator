@@ -445,6 +445,8 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     if retriever is None:
         from openapi_generator.rag.retriever import get_relevant_chunks
         retriever = get_relevant_chunks
+    from openapi_generator.rag.retriever import excluding
+    retriever = excluding(retriever, state.get("rag_exclude"))   # never this spec's annex (P24)
 
     consumed_rule_ids: Set[int] = set()
     operations: List[TargetOperation] = []

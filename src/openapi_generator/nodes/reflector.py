@@ -594,6 +594,8 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     if retriever is None:
         from openapi_generator.rag.retriever import get_relevant_chunks
         retriever = get_relevant_chunks
+    from openapi_generator.rag.retriever import excluding
+    retriever = excluding(retriever, state.get("rag_exclude"))   # never this spec's annex (P24)
     spec_context, reference = document_rag_context(document, rules, plan, retriever)
 
     # ── Stage 2 — one pass per operation ────────────────────────────────

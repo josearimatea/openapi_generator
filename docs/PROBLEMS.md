@@ -720,7 +720,18 @@ O docstring do Loader diz que o Assembler remove a coleção. Quem remove é o
 `build_openapi_gen_graph` e nunca a remove, então cada execução deixa uma coleção
 no Qdrant. O fim do grafo é o Validator → END; a remoção pode ir para lá.
 
-### P24 — O anexo entra pelo corpus compartilhado *(confirmado 24/nov)*
+### P24 — O anexo entra pelo corpus compartilhado *(confirmado e consertado 24/nov)*
+
+**Consertado (24/nov):** o Loader tira o número da spec do nome do arquivo
+(`28532-i20.md` → `28532`; `rag.retriever.target_annex_exclusion`) e grava em
+`rag_exclude` (estado) `[{"spec_number": "28532", "annex": True}]`. O Planner, o
+Patcher (operação e `servers`) e o Reflector embrulham o retriever com `excluding`, que
+repassa esse `exclude` ao `qdrant_3gpp_rag.retrieve`. Exclui por número, não por arquivo:
+outra versão da mesma spec tem o mesmo anexo. Os anexos de outras specs ficam. Um
+retriever plugado pelo chamador que não aceita `exclude` segue como está, com aviso.
+**Conferido no Qdrant:** uma consulta sobre o `CorrelatedNotification` trazia 7 trechos
+do Anexo A da 28.532 entre 8; com o `exclude`, nenhum. Testes:
+`tests/unit/test_rag_scope.py`.
 
 **Conferido no Qdrant (24/nov):** `3gpp_rel18_28` (a coleção padrão, `QDRANT_COLLECTION`)
 e `3gpp_rel18_all` têm **72 trechos do Anexo A da TS 28.532** cada, com
@@ -860,7 +871,7 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 
 | Problema | O que está errado no fluxo | Conserto daqui | Quando |
 |---|---|---|---|
-| P24 | as consultas ao corpus compartilhado não passam a flag `exclude` que o `qdrant_3gpp_rag` já tem; o Anexo A da 28.532 (os YAMLs oficiais) está lá | repassar `exclude` e excluir o anexo da spec gerada | antes de medir (confirmado) |
+| P24 | as consultas ao corpus compartilhado não passavam a flag `exclude` que o `qdrant_3gpp_rag` já tem; o Anexo A da 28.532 (os YAMLs oficiais) está lá | repassar `exclude` e excluir o anexo da spec gerada | **consertado (24/nov)** |
 | P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (decidido) |
 | RAG em silêncio | sem o Qdrant, `retriever.py` devolve `[]` e segue | a execução aborta no início (sem opção) | antes de medir (decidido) |
 | R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |

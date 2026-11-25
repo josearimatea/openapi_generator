@@ -730,6 +730,9 @@ def patcher_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     if retriever is None:
         from openapi_generator.rag.retriever import get_relevant_chunks
         retriever = get_relevant_chunks
+    from openapi_generator.rag.retriever import excluding
+    # Never this spec's annex (P24) — the operation's search and the servers one.
+    retriever = excluding(retriever, state.get("rag_exclude"))
     rag_query = _rag_query_for(
         target_op,
         [all_rules[i] for i in source_rule_ids if 0 <= i < len(all_rules)],
