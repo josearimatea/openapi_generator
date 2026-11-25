@@ -93,3 +93,27 @@ def test_the_official_resource_passes_and_its_misassembly_is_caught():
         "oneOf": [{"type": "object"}, nested], "anyOf": nested["anyOf"]}
     problems, _ = composition_check(wrong, bank)
     assert {p["where"] for p in problems} == {"components.schemas.Resource"} and len(problems) == 2
+
+
+def test_a_schema_keyword_written_as_a_property_is_reported():
+    from openapi_generator.utils.composition_check import keyword_property_problems
+    bank = {"rules": [_rule("Thing", "oneOf", "[object, $ref: 'A.yaml#/x']"),
+                      _rule("Thing", "additionalProperties", "array of object"),
+                      _rule("Thing", "properties.id", "string")]}
+    document = {"components": {"schemas": {"Thing": {"oneOf": [
+        {"type": "object", "properties": {"id": {"type": "string"},
+                                          "additionalProperties": {"type": "array"}}},
+        {"$ref": "A.yaml#/x"}]}}}}
+    problems = keyword_property_problems(document, bank)
+    assert [p["where"] for p in problems] == [
+        "components.schemas.Thing.oneOf[0].properties.additionalProperties"]
+    assert problems[0]["problem"].startswith("SCHEMA KEYWORD WRITTEN AS A PROPERTY")
+
+
+def test_a_real_property_named_like_a_keyword_is_left_alone():
+    from openapi_generator.utils.composition_check import keyword_property_problems
+    bank = {"rules": [_rule("Thing", "required", "[items]"),
+                      _rule("Thing", "properties.items", "array of string")]}
+    document = {"components": {"schemas": {"Thing": {
+        "type": "object", "properties": {"items": {"type": "array"}}, "required": ["items"]}}}}
+    assert keyword_property_problems(document, bank) == []

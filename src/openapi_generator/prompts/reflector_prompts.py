@@ -188,6 +188,9 @@ A candidate marked COMPOSITION MISASSEMBLED is a `oneOf`/`anyOf` built against
 its rules: content of a member written beside the composition, where OpenAPI
 applies it to every alternative. Confirm it, naming the member the content goes
 into; the content itself is right and stays as it is.
+A candidate marked SCHEMA KEYWORD WRITTEN AS A PROPERTY is a keyword of the
+schema written one level too deep, inside `properties`. Confirm it, so it is
+moved beside `properties` in the same object.
 
 Candidates marked CONTENT KEPT OUT OF THE DOCUMENT are of another kind. Code
 found that content where OpenAPI 3.0 does not allow it and kept it out, so the

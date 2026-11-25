@@ -138,7 +138,7 @@ na conferência rápida, 4 schemas faltando, o laço não convergiu). A mediçã
    nome 3GPP. (O resto do P31 entra no P32.)
 3. **P30, consertos pontuais:** B (shape check dentro do schema), C (`required: []`), D
    (`_locate` com índice de lista), E (mensagem de validade), F (log em DEBUG). O A só se o
-   P32 não for feito.
+   P32 não for feito. **Feitos B–F (24/nov); ordem seguida: estes primeiro, depois o P32.**
 4. Gerar de novo e comparar com a execução de 24/nov; depois o passo 5.
 
 ## Passo 5 — Rodar e medir

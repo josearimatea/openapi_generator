@@ -1093,7 +1093,8 @@ adivinhar.
 
 ### P30 — Os defeitos da execução de 24/nov e os consertos pontuais (A–F)
 
-**Estado:** diagnosticado pelo log e pelo YAML; consertos propostos, não feitos.
+**Estado:** diagnosticado pelo log e pelo YAML. Consertos B, C, D, E e F feitos (24/nov),
+um commit cada; o A não, porque o P32 o substitui. Não rodado numa execução real.
 
 **O que funcionou:** o anexo da 28.532 ficou fora de todas as buscas (P24); as 8 regras
 `4XX`/`5XX` dos métodos ficaram de fora e registradas, os callbacks mantiveram os ranges
@@ -1134,7 +1135,7 @@ com um erro dentro dele (abaixo).
 | | Conserto | Defeito |
 |---|---|---|
 | A | contrato tipado: a saída do Patcher tem um campo `schemas`, e o código os põe em `components.schemas` | 1, na correção |
-| B | shape check dentro do schema: chave que não é campo de Schema Object, ou valor que não é schema dentro de `properties`, sai do documento e vai à revisão com o conteúdo; propriedade chamada `additionalProperties`/`required` quando a regra endereça essa palavra ao próprio schema é acusada | 1 e 2, na construção |
+| B | shape check dentro do schema: chave que não é campo de Schema Object, ou valor que não é schema dentro de `properties`, sai do documento e vai à revisão com o conteúdo; propriedade chamada `additionalProperties`/`required` quando a regra endereça essa palavra ao próprio schema é acusada — **feito (24/nov)**: `utils/document_shape.py` desce nos schemas (`components.schemas` e o `schema` de cada media type, com `properties`, `items`, `not`, `additionalProperties` e os membros de `allOf`/`oneOf`/`anyOf`); a parte que lê regras é o candidato SCHEMA KEYWORD WRITTEN AS A PROPERTY (`utils/composition_check.py`). Os quatro YAMLs oficiais (ProvMnS e PerfMnS, Rel-17 e Rel-18) passam intactos; no YAML de 24/nov acusa `CorrelatedNotification.properties.required` e `Resource.oneOf[0].properties.additionalProperties` | 1 e 2, na construção |
 | C | o guia do tipo de regra diz que `required: []` é "nada obrigatório" e não se escreve — **feito (24/nov)**, e o mesmo guia diz que uma palavra do schema inteiro fica ao lado de `properties`, nunca dentro (previne o 2 na origem; o B continua como rede) | 3 |
 | D | o `_locate` entende índice de lista (`oneOf[0]`) — **feito (24/nov)**: os dois caminhos da rodada 3 resolvem no YAML real; itens de uma lista são removidos do maior índice ao menor | 4 |
 | E | a validade mostra o erro mais profundo, não o do ramo Reference — **feito (24/nov)**: no YAML de 24/nov sai `Scope.required: [] should be non-empty` e `CorrelatedNotification.properties.required ... is not of type 'object'`, no lugar exato; a contagem do teste de paridade com o analysis não muda | 5 (e sem ele o laço não entende 2 e 3) |

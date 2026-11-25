@@ -10,7 +10,14 @@ the OpenAPI 3.0 schema rejects in 18 places, which nothing here noticed.
 
 The check is structural and fixed by the OpenAPI 3.0 specification alone —
 which fields each object may hold — so it holds for any service. It does not
-judge content, and it does not descend into Schema Objects.
+judge content.
+
+It descends into Schema Objects too (PROBLEMS P30, B). On 24/Nov a response
+that closed a brace too late put seven schemas inside another schema and a
+`required` list inside `properties`; the first level of `components` looked
+right, so it all went in. Inside a schema, a key that is no Schema Object
+field, and a value under `properties` that is no schema, are taken out the
+same way. What a schema holds as an example or a default is not looked into.
 
 What sits in the wrong place does not enter the document, and comes back as a
 SHAPE ERROR: where it was, which rule of OpenAPI it breaks, and the content
@@ -40,6 +47,15 @@ _COMPONENTS = frozenset({
     "schemas", "responses", "parameters", "examples", "requestBodies", "headers",
     "securitySchemes", "links", "callbacks",
 })
+_SCHEMA = frozenset({
+    "title", "multipleOf", "maximum", "exclusiveMaximum", "minimum", "exclusiveMinimum",
+    "maxLength", "minLength", "pattern", "maxItems", "minItems", "uniqueItems",
+    "maxProperties", "minProperties", "required", "enum", "type", "allOf", "oneOf",
+    "anyOf", "not", "items", "properties", "additionalProperties", "description",
+    "format", "default", "nullable", "discriminator", "readOnly", "writeOnly", "xml",
+    "externalDocs", "example", "deprecated",
+})
+_SCHEMA_LISTS = ("allOf", "oneOf", "anyOf")
 # A key of the Responses Object: 'default', a status code, or a range ('4XX').
 _RESPONSE_KEY = re.compile(r"^(default|[1-5][0-9]{2}|[1-5]XX)$")
 
@@ -122,6 +138,34 @@ class _Check:
         for media_type, media in content.items():
             if isinstance(media, dict) and not _reference(media):
                 self.fields(media, _MEDIA_TYPE, f"{at}.content.{media_type}", "a Media Type")
+                if isinstance(media.get("schema"), dict):
+                    self.schema(media["schema"], f"{at}.content.{media_type}.schema")
+
+    def schema(self, node: Dict[str, Any], at: str) -> None:
+        """A Schema Object and the schemas inside it."""
+        if _reference(node):
+            return
+        self.fields(node, _SCHEMA, at, "a Schema Object (a schema inside another "
+                    "schema, or a keyword out of place)")
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name in list(properties):
+                here = f"{at}.properties.{name}"
+                if not isinstance(properties[name], dict):
+                    self.take_out(properties, name, here,
+                                  f"`{name}` under `properties` holds no schema: a property's "
+                                  "value is a Schema Object; a keyword of the schema itself "
+                                  "goes beside `properties`, not inside it")
+                else:
+                    self.schema(properties[name], here)
+        for key in ("items", "not", "additionalProperties"):
+            if isinstance(node.get(key), dict):
+                self.schema(node[key], f"{at}.{key}")
+        for key in _SCHEMA_LISTS:
+            if isinstance(node.get(key), list):
+                for i, member in enumerate(node[key]):
+                    if isinstance(member, dict):
+                        self.schema(member, f"{at}.{key}[{i}]")
 
     def callbacks(self, node: Dict[str, Any], at: str) -> None:
         # name → Callback Object, which maps a runtime expression to a Path Item.
@@ -153,4 +197,9 @@ def check_components_shape(
     check = _Check()
     check.fields(components, _COMPONENTS, at,
                  "Components; a schema goes under `components.schemas`")
+    schemas = components.get("schemas")
+    if isinstance(schemas, dict):
+        for name in list(schemas):
+            if isinstance(schemas[name], dict):
+                check.schema(schemas[name], f"{at}.schemas.{name}")
     return check.errors

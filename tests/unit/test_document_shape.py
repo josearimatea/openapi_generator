@@ -142,3 +142,31 @@ def test_the_review_sees_each_error_once_and_the_validator_gets_the_content(monk
                              llm=v_llm)
     assert "found at components.Item" in v_llm.prompts[-1]
     assert "properties:" in v_llm.prompts[-1]
+
+
+def test_schemas_written_inside_another_schema_are_kept_out():
+    # The run of 24/Nov: a brace closed too late put `required` inside
+    # `properties`, and the next schemas inside CorrelatedNotification.
+    from openapi_generator.utils.document_shape import check_components_shape
+    components = {"schemas": {"CorrelatedNotification": {
+        "type": "object",
+        "properties": {"source": {"type": "string"}, "required": ["source"]},
+        "MoiChange": {"type": "object", "properties": {"op": {"type": "string"}}},
+    }}}
+    errors = check_components_shape(components)
+    assert {e["where"] for e in errors} == {
+        "components.schemas.CorrelatedNotification.MoiChange",
+        "components.schemas.CorrelatedNotification.properties.required"}
+    kept = components["schemas"]["CorrelatedNotification"]
+    assert kept == {"type": "object", "properties": {"source": {"type": "string"}}}
+    moved = next(e for e in errors if e["where"].endswith("MoiChange"))
+    assert moved["content"] == {"type": "object", "properties": {"op": {"type": "string"}}}
+
+
+def test_inside_a_composition_member_the_same_holds():
+    from openapi_generator.utils.document_shape import check_components_shape
+    components = {"schemas": {"R": {"oneOf": [
+        {"type": "object", "properties": {"id": {"type": "string"}}, "bogus": 1},
+        {"anyOf": [{"$ref": "A.yaml#/x"}]}]}}}
+    errors = check_components_shape(components)
+    assert [e["where"] for e in errors] == ["components.schemas.R.oneOf[0].bogus"]

@@ -114,3 +114,57 @@ def composition_check(
                         f"{keyword}. Beside it every instance must also match it. Write it "
                         f"once, as that member, and take it from beside the {keyword}.")})
     return problems, sorted(set(ambiguous))
+
+
+_SCHEMA_KEYWORDS = ("required", "additionalProperties", "enum", "items",
+                    "allOf", "oneOf", "anyOf", "not")
+
+
+def keyword_property_problems(
+    document: Dict[str, Any], rules_bank: Optional[Dict[str, Any]]
+) -> List[Dict[str, str]]:
+    """A keyword the rules give a schema, written as a property of that name (P30, B).
+
+    `properties.additionalProperties: {type: array, ...}` is a well-formed
+    schema, so the shape check cannot tell it from a real property. The rules
+    can: when they give the schema the keyword itself and no property of that
+    name, the property is the keyword written one level too deep. Looked for in
+    the schema and in the inline members of its composition. Nothing is moved.
+    """
+    keywords: Dict[str, set] = {}
+    named: Dict[str, set] = {}
+    for rule in (rules_bank or {}).get("rules") or []:
+        mapping = rule.get("openapi_mapping") or {}
+        match = _SCHEMA_OBJECT.match(str(mapping.get("openapi_object") or "").strip().rstrip("/"))
+        if not match:
+            continue
+        field = str(mapping.get("openapi_field") or "")
+        if field in _SCHEMA_KEYWORDS:
+            keywords.setdefault(match.group(1), set()).add(field)
+        elif field.startswith("properties."):
+            named.setdefault(match.group(1), set()).add(field.split(".", 1)[1].split(".")[0])
+
+    schemas = ((document or {}).get("components") or {}).get("schemas") or {}
+    problems: List[Dict[str, str]] = []
+    for name, wanted in sorted(keywords.items()):
+        schema = schemas.get(name)
+        if not isinstance(schema, dict):
+            continue
+        places = [("", schema)] + [
+            (f".{kw}[{i}]", member)
+            for kw in ("allOf", "oneOf", "anyOf") if isinstance(schema.get(kw), list)
+            for i, member in enumerate(schema[kw]) if isinstance(member, dict)]
+        for suffix, node in places:
+            properties = node.get("properties")
+            if not isinstance(properties, dict):
+                continue
+            for keyword in sorted(wanted & set(properties) - named.get(name, set())):
+                problems.append({
+                    "where": f"components.schemas.{name}{suffix}.properties.{keyword}",
+                    "problem": (
+                        f"SCHEMA KEYWORD WRITTEN AS A PROPERTY — the rules give {name} the "
+                        f"keyword `{keyword}` and no property of that name, and here it is "
+                        f"written inside `properties`. Move it beside `properties` in the "
+                        f"same object; its content stays as it is."),
+                })
+    return problems
