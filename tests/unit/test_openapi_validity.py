@@ -76,3 +76,16 @@ def test_the_review_checks_the_document_as_published():
     # The empty reserved blocks are not reported, and a broken schema reference is
     # left to _structural_checks, which names the schema.
     assert problems == []
+
+
+def test_an_invalid_schema_is_reported_by_what_is_wrong_in_it():
+    from openapi_generator.utils.openapi_validity import validity_problems
+    document = {"openapi": "3.0.1", "info": {"title": "t", "version": "1"}, "paths": {},
+                "components": {"schemas": {
+                    "Scope": {"type": "object", "properties": {"a": {"type": "string"}}, "required": []},
+                    "Pair": {"type": "object", "properties": {"a": {"type": "string"},
+                                                               "required": ["a"]}}}}}
+    problems = {p["where"]: p["problem"] for p in validity_problems(document)}
+    assert problems["components.schemas.Scope.required"].endswith("[] should be non-empty")
+    assert "is not of type 'object'" in problems["components.schemas.Pair.properties.required"]
+    assert not any("'$ref' is a required property" in p for p in problems.values())

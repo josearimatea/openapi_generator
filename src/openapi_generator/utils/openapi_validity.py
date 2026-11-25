@@ -58,14 +58,29 @@ def _where(path: Any) -> str:
     return out or "(document)"
 
 
+def _deepest(error: Any) -> Any:
+    """The sub-error that names what is actually wrong.
+
+    A Schema Object position accepts a Schema or a Reference, so an invalid
+    schema fails both, and `best_match` tends to pick the Reference branch:
+    "'$ref' is a required property", which tells the review nothing (in the run
+    of 24/Nov the real errors were "[] should be non-empty" on a `required` and
+    a list standing where a property belongs). The branch that got deepest into
+    the document is the one that matched the object's shape, and its own
+    deepest error is the offending key.
+    """
+    while error.context:
+        error = max(error.context, key=lambda e: len(e.absolute_path))
+    return error
+
+
 def _schema_problems(document: Dict[str, Any]) -> List[Dict[str, str]]:
     problems = []
     for error in Draft4Validator(schema_v30).iter_errors(document):
-        # A oneOf/anyOf failure reports the whole object; its best sub-error
-        # names the offending key.
-        specific = (best_match(error.context)
-                    if error.validator in ("oneOf", "anyOf") and error.context else error)
-        problems.append({"where": _where(error.absolute_path),
+        specific = _deepest(error) if error.validator in ("oneOf", "anyOf") else error
+        if specific is error and error.context:          # defensive: keep the old pick
+            specific = best_match(error.context)
+        problems.append({"where": _where(specific.absolute_path),
                          "problem": f"invalid OpenAPI 3.0: {specific.message[:240]}"})
     return sorted(problems, key=lambda p: p["where"])
 
