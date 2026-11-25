@@ -1136,7 +1136,7 @@ com um erro dentro dele (abaixo).
 | A | contrato tipado: a saída do Patcher tem um campo `schemas`, e o código os põe em `components.schemas` | 1, na correção |
 | B | shape check dentro do schema: chave que não é campo de Schema Object, ou valor que não é schema dentro de `properties`, sai do documento e vai à revisão com o conteúdo; propriedade chamada `additionalProperties`/`required` quando a regra endereça essa palavra ao próprio schema é acusada | 1 e 2, na construção |
 | C | o guia do tipo de regra diz que `required: []` é "nada obrigatório" e não se escreve | 3 |
-| D | o `_locate` entende índice de lista (`oneOf[0]`) | 4 |
+| D | o `_locate` entende índice de lista (`oneOf[0]`) — **feito (24/nov)**: os dois caminhos da rodada 3 resolvem no YAML real; itens de uma lista são removidos do maior índice ao menor | 4 |
 | E | a validade mostra o erro mais profundo, não o do ramo Reference | 5 (e sem ele o laço não entende 2 e 3) |
 | F | log em DEBUG do texto de cada correção do Validator e dos nomes de schema de cada fragmento | o que o log de hoje não deixou provar |
 

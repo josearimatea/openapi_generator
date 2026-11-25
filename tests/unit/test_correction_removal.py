@@ -64,3 +64,15 @@ def test_the_correction_removes_inside_a_callback(monkeypatch):
     responses = (out["final_openapi"]["paths"]["/items/{id}"]["put"]["callbacks"]
                  ["onChange"][_EXPRESSION]["post"]["responses"])
     assert responses == {"204": {"description": "received"}}
+
+
+def test_a_place_inside_a_list_item_is_found():
+    from openapi_generator.nodes.patcher import _locate
+    doc = {"components": {"schemas": {"R": {"oneOf": [
+        {"type": "object", "required": ["id"], "properties": {"x": {}}},
+        {"anyOf": [{"$ref": "A"}, {"$ref": "B"}]}]}}}}
+    parent, key = _locate(doc, "components.schemas.R.oneOf[0].required".split("."))
+    assert key == "required" and parent is doc["components"]["schemas"]["R"]["oneOf"][0]
+    parent, key = _locate(doc, "components.schemas.R.oneOf[1].anyOf[1]".split("."))
+    assert key == 1 and parent[key] == {"$ref": "B"}
+    assert _locate(doc, "components.schemas.R.oneOf[2]".split(".")) is None

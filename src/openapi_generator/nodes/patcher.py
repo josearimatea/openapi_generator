@@ -46,6 +46,7 @@ LLM/Retriever injection:
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -344,7 +345,11 @@ def _strip_report_keys(node: Any, _at: str = "", names: bool = False) -> List[st
     return dropped
 
 
-def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Dict[str, Any], str]]:
+_INDEX = re.compile(r"\[(\d+)\]")
+_INDEXED_KEY = re.compile(r"(.+?)((?:\[\d+\])+)")
+
+
+def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Any, Any]]:
     """The (parent, key) a dotted path names in the document, or None.
 
     A dotted path cannot be split blindly on dots: keys may hold dots
@@ -353,18 +358,36 @@ def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Dict[str, Any], st
     inside a callback ever resolved. The segments are therefore matched against
     the keys actually present, longest join first, backing off when the rest of
     the path does not resolve below it.
+
+    A list item is named by its index after the key — `oneOf[0].required` —
+    and then the parent is the list and the key the index. Without it no place
+    inside a composition member could be named (PROBLEMS P30, D).
     """
-    if not isinstance(node, dict) or not segments:
+    if not segments:
+        return None
+    if isinstance(node, list):
+        match = _INDEX.fullmatch(segments[0])
+        if not match or int(match.group(1)) >= len(node):
+            return None
+        index = int(match.group(1))
+        return (node, index) if len(segments) == 1 else _locate(node[index], segments[1:])
+    if not isinstance(node, dict):
         return None
     for end in range(len(segments), 0, -1):
-        key = ".".join(segments[:end])
-        if key not in node:
-            continue
-        if end == len(segments):
-            return node, key
-        found = _locate(node[key], segments[end:])
-        if found is not None:
-            return found
+        joined = ".".join(segments[:end])
+        candidates = [(joined, [])]
+        indexed = _INDEXED_KEY.fullmatch(joined)
+        if indexed and joined not in node:
+            candidates.append((indexed.group(1), _INDEX.findall(indexed.group(2))))
+        for key, indices in candidates:
+            if key not in node:
+                continue
+            rest = [f"[{i}]" for i in indices] + segments[end:]
+            if not rest:
+                return node, key
+            found = _locate(node[key], rest)
+            if found is not None:
+                return found
     return None
 
 
@@ -612,17 +635,24 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     # it did and what the document holds, so it is logged rather than passed
     # over. Silence here would hide both a removal that did not happen and a
     # model describing edits it never made.
+    # Every path is resolved first, then the items go: list items from the
+    # highest index down, so a removal never shifts the index of the next one.
+    located = []
     for path in corrected.removed:
         found = _locate(updated, [s for s in path.split(".") if s])
         if found is not None:
-            parent, key = found
-            parent.pop(key)
-            logger.info(f"Patcher → removed {path}")
+            located.append((path, found))
         else:
             logger.warning(
                 f"Patcher → declared a removal of {path}, which the document "
                 "does not have; nothing was removed"
             )
+    for path, (parent, key) in sorted(
+        located, key=lambda item: item[1][1] if isinstance(item[1][1], int) else -1,
+        reverse=True,
+    ):
+        parent.pop(key)
+        logger.info(f"Patcher → removed {path}")
 
     logger.info(
         f"Patcher → applied {len(corrected.applied)} fix(es)"
