@@ -1,36 +1,48 @@
 """
-Planner — two passes built around three OpenAPI destinations.
+Planner — the pieces the document is built from, one Patcher call each (P32).
 
-Every rule in rules_bank is classified by rule_type into one of four
+Every rule in rules_bank is classified by rule_type into one of five
 group keys (see _rule_group_key; the taxonomy lives in
 schemas.rule_types.RULE_TYPES):
-    op:<path>:<method>      — path_operation / request_body / response /
-                              query_parameter / callback (anchored on the
-                              operation that registers it)
-    path:<path>             — path_parameter or query_parameter whose
-                              address names no method
-    schema:<SchemaName>     — schema_property
-    security:<SchemeName>   — security_scheme
+    op:<path>:<method>                 — path_operation / request_body /
+                                         response / query_parameter
+    path:<path>                        — path_parameter or query_parameter
+                                         whose address names no method
+    callback:<path>:<method>:<name>    — callback, and the request bodies and
+                                         responses of the callback's own
+                                         operation (method empty when the
+                                         address does not name the registering
+                                         method)
+    schema:<SchemaName>                — schema_property
+    security:<SchemeName>              — security_scheme
+
+The address is the rules bank's, read back by code: the bank did the semantic
+work of reading the specification. So each group becomes a piece of the
+document with an address of its own (utils.pieces), and the Patcher writes one
+piece per call with only that piece's rules. An LLM used to decide which
+operations used each schema (Phase C) and the schema's rules were handed to
+each of them: a call wrote an operation and every schema it carried at once,
+and the largest answers were the ones that went wrong (PROBLEMS P30, P31).
 
 Pass 1 — Polish the legacy
   For every (path, method) already present in legacy_openapi:
-    1. Filter candidate rules whose group key touches this op (op-key on
-       matching path+method; path-key on matching path; schema-key when the
-       legacy fragment already $refs that schema).
+    1. Filter the candidate rules addressed to this operation.
     2. Pull RAG context: 3GPP spec + OpenAPI 3.0 reference.
     3. Call the LLM with pass1_prompt → PlannerPass1Verdict
        (action ∈ {keep, update, discard}, source_rule_ids).
 
-Pass 2 — Three phases over the residual rules
-  Phase A (op groups)     — 1 LLM call per (path, method) group via
-                            pass2_prompt → PlannerPass2Op decides new or
-                            attach to an existing op in the plan.
-  Phase B (path groups)   — deterministic: append rule indices to every
-                            operation already in the plan that shares the
-                            path. No LLM call.
-  Phase C (schema groups) — 1 LLM call per schema via pass2_schema_prompt
-                            → PlannerSchemaAttachment lists which ops use
-                            the schema; rule indices are appended there.
+Pass 2 — The residual rules
+  Phase A (op groups)       — 1 LLM call per (path, method) group via
+                              pass2_prompt → PlannerPass2Op decides new or
+                              attach to an existing op in the plan.
+  Then, in code, no LLM call:
+    schema / security pieces — one per name;
+    path pieces              — one per path some operation of the plan has;
+    callback pieces          — one per callback of an operation in the plan
+                               (a bare-path owner: one per operation there).
+
+The plan is ordered schemas, security schemes, operations, path parameters,
+callbacks: the types first, then what uses them.
 
 Before both passes, the error responses of each operation are chosen in code
 (utils.error_responses, PROBLEMS P27): when the bank declares `default` and
@@ -40,9 +52,8 @@ for it; it is recorded in x-ai-generation.error-responses.
 
 Anything left unconsumed at the end is reported in ExtractionPlan.probable_gaps.
 
-State reads : rules_bank, legacy_openapi, parsed_spec_sections (unused, kept
-              for state symmetry).
-State writes: operations_plan (List[TargetOperation] as dicts),
+State reads : rules_bank, legacy_openapi.
+State writes: operations_plan (List[TargetOperation] as dicts, one per piece),
               current_op_idx=0,
               extraction_plan (ExtractionPlan dump, probable_gaps included),
               final_openapi (only when rules went unplaced or were left out:
@@ -69,13 +80,11 @@ from openapi_generator.utils.structured import invoke_structured
 from openapi_generator.prompts.planner_prompts import (
     pass1_prompt,
     pass2_prompt,
-    pass2_schema_prompt,
 )
 from openapi_generator.schemas.operation import (
     ExtractionPlan,
     PlannerPass1Verdict,
     PlannerPass2Op,
-    PlannerSchemaAttachment,
     TargetOperation,
 )
 from openapi_generator.schemas.rule_types import HTTP_METHODS as _HTTP_METHODS
@@ -121,8 +130,8 @@ def _rule_group_key(rule: Dict[str, Any]) -> Optional[str]:
     the rule describes, and `openapi_mapping` says where it lands. Both were
     decided by the rules bank, which did the semantic work of reading the spec;
     here they are only read back. The judgement calls belong to the LLM passes
-    that follow (Pass 1 keep/update/discard, Phase A new-or-attach, Phase C
-    schema attachment), and those operate on the groups this function forms.
+    that follow (Pass 1 keep/update/discard, Phase A new-or-attach), and the
+    pieces of the plan are the groups this function forms.
 
     The eight rule types the rules bank emits (openapi_rulesbank RawRule), and
     where each belongs:
@@ -134,15 +143,22 @@ def _rule_group_key(rule: Dict[str, Any]) -> Optional[str]:
                                            the rule's address says
       query_parameter  param name        → paths.<path>.<method>, that one only
       schema_property  NRM attribute     → components.schemas.<Name>
-      callback         notification name → callbacks of the operation that
-                                           registers it
+      callback         notification name → callbacks.<name> of the operation
+                                           that registers it
       security_scheme  scheme name       → components.securitySchemes.<Name>
 
     Key shapes returned:
       - 'op:<path>:<method>'     → paths.<path>.<method>
       - 'path:<path>'            → every method under that path
+      - 'callback:<path>:<method>:<name>'
+                                 → paths.<path>.<method>.callbacks.<name>
+                                   (method empty: the owner was a bare path)
       - 'schema:<SchemaName>'    → components.schemas.<Name>
       - 'security:<SchemeName>'  → components.securitySchemes.<Name>
+
+    A name is whatever the address holds after `schemas` up to the next `/`:
+    NRM type names carry `-` and `.` (`resources-nrNrm`), and a pattern of
+    letters, digits and `_` turned their rules into unplaced ones (P31).
 
     Returns None when the rule cannot be placed, which drops it from the plan
     entirely — it never reaches the Patcher, so it is never weighed by any LLM.
@@ -157,14 +173,14 @@ def _rule_group_key(rule: Dict[str, Any]) -> Optional[str]:
     # ── schema-only rules ────────────────────────────────────────────────────
     if rule_type == "schema_property":
         # Examples seen: 'components/schemas/<Name>' or 'components.schemas.<Name>'
-        m = re.match(r"^components[/.]schemas[/.]([A-Za-z0-9_]+)$", obj)
+        m = re.match(r"^components[/.]schemas[/.]([^/\s]+)$", obj.strip())
         if m:
             return f"schema:{m.group(1)}"
         return None
 
     # ── security schemes ─────────────────────────────────────────────────────
     if rule_type == "security_scheme":
-        m = re.match(r"^components[/.]securitySchemes[/.]([A-Za-z0-9_]+)$", obj)
+        m = re.match(r"^components[/.]securitySchemes[/.]([^/\s]+)$", obj.strip())
         return f"security:{m.group(1)}" if m else None
 
     # ── path-anchored rules ──────────────────────────────────────────────────
@@ -184,7 +200,10 @@ def _rule_group_key(rule: Dict[str, Any]) -> Optional[str]:
     # below, because otherwise the dotted chain reads as a URL and yields paths
     # such as '/{className}={id}.callbacks.notifyMOICreation.{request.body#/…}'.
     if ".callbacks." in rest or "/callbacks/" in rest:
-        owner = re.split(r"[./]callbacks[./]", rest, maxsplit=1)[0]
+        owner, after = re.split(r"[./]callbacks[./]", rest, maxsplit=1)
+        # The callback's name runs to the next separator; what follows it is
+        # the callback's own operation ('.post.requestBody').
+        name = re.split(r"[./]", after, maxsplit=1)[0]
         # The registering method may close the owner chain
         # ('/x.post.callbacks.…'); when it does, it is the method we want. The
         # method sitting AFTER '.callbacks.' belongs to the callback itself and
@@ -195,14 +214,15 @@ def _rule_group_key(rule: Dict[str, Any]) -> Optional[str]:
             flags=re.IGNORECASE,
         )
         if tail:
-            return f"op:{tail.group(1)}:{tail.group(2).lower()}"
+            return f"callback:{tail.group(1)}:{tail.group(2).lower()}:{name}"
         # The owner is a bare path, so the registering method was never stated.
         # openapi_field holds the DELIVERY method — the one the producer calls
         # the consumer back with — and the two differ: ProvMnS registers its
         # notifications on PUT and delivers them by POST. Reading the field here
         # would anchor the callback on an operation the rule never named, so the
-        # rule groups by path and Phase B spreads it over the methods there.
-        return f"path:{owner}"
+        # method stays empty and the callback goes to every operation of the
+        # path, as the address allows.
+        return f"callback:{owner}::{name}"
 
     # path_operation: openapi_object is paths.<path>; method is in openapi_field.
     if rule_type == "path_operation":
@@ -274,7 +294,7 @@ def _legacy_schemas_referenced_by(legacy: Optional[Dict[str, Any]], path: str, m
     if not legacy:
         return set()
     op = ((legacy.get("paths") or {}).get(path) or {}).get(method) or {}
-    return set(re.findall(r"#/components/schemas/([A-Za-z0-9_]+)", str(op)))
+    return set(re.findall(r"#/components/schemas/([A-Za-z0-9_.-]+)", str(op)))
 
 
 def _rule_touches_op(
@@ -354,6 +374,9 @@ def _spec_rag(retriever, query: str, k: int = 4) -> str:
     return "\n\n---\n\n".join(chunks) if chunks else ""
 
 
+_OPERATION_CONSTRUCTS = "Paths Object Path Item Object Operation Object"
+
+
 def _openapi_rag(query: str) -> str:
     try:
         from openapi_generator.tools.rag_tools import search_openapi_reference
@@ -363,50 +386,22 @@ def _openapi_rag(query: str) -> str:
         return ""
 
 
-def _schemas_attached_to(op: TargetOperation, rules: List[Dict[str, Any]]) -> List[str]:
-    """Schema names the rules already attached to this operation define.
-
-    Reuses _rule_group_key, so the names come from whatever the rules bank
-    happens to contain — nothing here knows any particular schema or service.
-    """
-    names: List[str] = []
-    for rid in op.source_rule_ids:
-        if not 0 <= rid < len(rules):
-            continue
-        key = _rule_group_key(rules[rid]) or ""
-        if key.startswith("schema:"):
-            name = key.split(":", 1)[1]
-            if name not in names:
-                names.append(name)
-    return names
-
-
-def _format_existing_plan(
-    ops: List[TargetOperation],
-    rules: Optional[List[Dict[str, Any]]] = None,
-) -> str:
-    """Render the plan. With `rules`, each entry also lists the schemas it carries.
-
-    Phase C is asked whether an operation uses a given schema, and a type is
-    usually reached indirectly — through another schema the operation carries.
-    Without those names the question cannot be answered honestly, so the caller
-    passes `rules` when the answer depends on that chain.
-    """
+def _format_existing_plan(ops: List[TargetOperation]) -> str:
+    """Render the plan of operations, for Phase A."""
     if not ops:
         return "(plan is empty so far)"
-    lines = []
-    for i, op in enumerate(ops):
-        line = (
-            f"- [{i}] {op.action:>7} {op.method.upper():>6} {op.path}  "
-            f"(rules so far: {len(op.source_rule_ids)})"
-        )
-        if rules is not None:
-            attached = _schemas_attached_to(op, rules)
-            line += "\n        schemas carried: " + (
-                ", ".join(attached) if attached else "(none yet)"
-            )
-        lines.append(line)
-    return "\n".join(lines)
+    return "\n".join(
+        f"- [{i}] {op.action:>7} {op.method.upper():>6} {op.path}  "
+        f"(rules so far: {len(op.source_rule_ids)})"
+        for i, op in enumerate(ops)
+    )
+
+
+def _split_callback_key(key: str) -> Tuple[str, str, str]:
+    """(path, method, name) of a 'callback:<path>:<method>:<name>' key."""
+    rest, name = key[len("callback:"):].rsplit(":", 1)
+    path, method = rest.rsplit(":", 1)
+    return path, method, name
 
 
 def _unconsumed_rule_gaps(
@@ -428,7 +423,7 @@ def _unconsumed_rule_gaps(
 # ── Main node ────────────────────────────────────────────────────────────────
 
 def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
-    logger.info("Planner Node started (2 passes + gap check).")
+    logger.info("Planner Node started (2 passes, pieces by address, gap check).")
 
     rules_bank = state.get("rules_bank") or {}
     rules: List[Dict[str, Any]] = rules_bank.get("rules") or []
@@ -459,6 +454,14 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             "keeps its default (see x-ai-generation.error-responses)"
         )
 
+    # The OpenAPI reference is asked by construct, never by a 3GPP name: the
+    # reference document holds none of them, and "Resource" brought back the
+    # External Documentation Object (P31). Both passes decide about operations,
+    # so one question serves every call.
+    operation_reference = (
+        _openapi_rag(_OPERATION_CONSTRUCTS) or "(no OpenAPI reference context)"
+    )
+
     # ── PASS 1 — polish the legacy ───────────────────────────────────────────
     legacy_ops = _list_legacy_ops(legacy)
     logger.info(f"Planner Pass 1 → {len(legacy_ops)} legacy operation(s) to review.")
@@ -467,16 +470,19 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
 
     for path, method in legacy_ops:
         schema_refs = _legacy_schemas_referenced_by(legacy, path, method)
+        # Only what is addressed to this operation: a schema, the parameters
+        # the path shares and a callback are pieces of their own (P32).
         candidate_idx = [
             i for i, r in enumerate(rules)
-            if i not in left_out and _rule_touches_op(path, method, schema_refs, r)
+            if i not in left_out and (_rule_group_key(r) or "").startswith("op:")
+            and _rule_touches_op(path, method, schema_refs, r)
         ]
         op_label = f"{method.upper()} {path}"
         logger.debug(f"  Pass 1 op={op_label} candidates={len(candidate_idx)}")
 
         query = _rag_query(path, method, rules, candidate_idx)
         spec_rag = _spec_rag(retriever, query) or "(no 3GPP RAG context)"
-        oa_ref = _openapi_rag(query) or "(no OpenAPI reference context)"
+        oa_ref = operation_reference
 
         try:
             verdict: PlannerPass1Verdict = invoke_structured(pass1_chain, {
@@ -514,6 +520,7 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     path_groups: Dict[str, List[int]] = {}
     schema_groups: Dict[str, List[int]] = {}
     security_groups: Dict[str, List[int]] = {}
+    callback_groups: Dict[Tuple[str, str, str], List[int]] = {}
     unknown: List[int] = []
 
     for i in residual_indices:
@@ -531,12 +538,10 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             _, name = key.split(":", 1)
             schema_groups.setdefault(name, []).append(i)
         elif key.startswith("security:"):
-            # A security scheme belongs to the document, not to one operation.
-            # Attach it to every operation so whichever Patcher call runs first
-            # defines it under components; the Assembler keeps the first
-            # definition on a name collision.
             _, name = key.split(":", 1)
             security_groups.setdefault(name, []).append(i)
+        elif key.startswith("callback:"):
+            callback_groups.setdefault(_split_callback_key(key), []).append(i)
         else:
             unknown.append(i)
 
@@ -544,6 +549,7 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         f"Planner Pass 2 → {len(op_groups)} op group(s), "
         f"{len(path_groups)} path group(s), "
         f"{len(schema_groups)} schema group(s), "
+        f"{len(callback_groups)} callback group(s), "
         f"{len(unknown)} unclassified rule(s) "
         f"from {len(residual_indices)} residual rule(s)"
     )
@@ -555,7 +561,7 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         op_label = f"{method.upper()} {path}"
         query = _rag_query(path, method, rules, idx_list)
         spec_rag = _spec_rag(retriever, query) or "(no 3GPP RAG context)"
-        oa_ref = _openapi_rag(query) or "(no OpenAPI reference context)"
+        oa_ref = operation_reference
 
         try:
             verdict: PlannerPass2Op = invoke_structured(pass2_chain, {
@@ -609,133 +615,83 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                 f"with {len(kept_ids)}/{len(idx_list)} rule(s)"
             )
 
-    # ── PHASE B — path-level rules: attach to every op of the same path ─────
+    # ── The other pieces — by address, in code (P32) ─────────────────────
+    # No LLM decides anything here: each group already says where it goes.
+    legacy_schemas = ((legacy or {}).get("components") or {}).get("schemas") or {}
+    legacy_schemes = ((legacy or {}).get("components") or {}).get("securitySchemes") or {}
+    explicit_gaps: List[str] = []
+
+    def piece(kind: str, ids: List[int], **where: Any) -> TargetOperation:
+        consumed_rule_ids.update(ids)
+        return TargetOperation(kind=kind, source_rule_ids=list(ids), action="create", **where)
+
+    type_pieces: List[TargetOperation] = []
+    for name, idx_list in schema_groups.items():
+        type_pieces.append(piece("schema", idx_list, name=name))
+        if name in legacy_schemas:
+            type_pieces[-1].action = "update"
+    for name, idx_list in security_groups.items():
+        type_pieces.append(piece("security", idx_list, name=name))
+        if name in legacy_schemes:
+            type_pieces[-1].action = "update"
+
+    # A piece hangs on an operation: one the plan does not keep has no place.
+    live = [op for op in operations if op.action != "discard"]
+
+    path_pieces: List[TargetOperation] = []
     for raw_path, idx_list in path_groups.items():
         # The same path, whole. A substring match handed a nested path's
         # parameters to its parent's operations ('/alarms/{alarmId}' →
         # '/alarms'), which have no such variable.
-        targets = [
-            j for j, op in enumerate(operations)
-            if _same_path(op.path, raw_path)
-        ]
-        if not targets:
+        owners = sorted({op.path for op in live if _same_path(op.path, raw_path)})
+        if not owners:
             logger.warning(
-                f"  Phase B path={raw_path!r} → no op in plan matches; "
-                f"{len(idx_list)} rule(s) left to ungrouped epilogue"
-            )
-            unknown.extend(idx_list)
-            continue
-        for j in targets:
-            target = operations[j]
-            existing = set(target.source_rule_ids)
-            for rid in idx_list:
-                if rid not in existing:
-                    target.source_rule_ids.append(rid)
-                    existing.add(rid)
-        consumed_rule_ids.update(idx_list)
-        logger.info(
-            f"  Phase B path={raw_path!r} → attached {len(idx_list)} rule(s) "
-            f"to {len(targets)} op(s)"
-        )
-
-    # ── PHASE B2 — security schemes: document-wide, no LLM call ─────────────
-    # Unlike a schema, which an operation may or may not use, a securityScheme
-    # is a document-level component: there is nothing to decide about which
-    # operation owns it. Attach it to every operation so the first Patcher call
-    # defines it under components — the Assembler keeps the first definition
-    # when a component name collides.
-    for scheme_name, idx_list in security_groups.items():
-        if not operations:
-            logger.warning(
-                f"  Phase B2 security={scheme_name!r} → plan has no operation; "
+                f"  path={raw_path!r} → no operation in the plan has this path; "
                 f"{len(idx_list)} rule(s) left as gaps"
             )
             unknown.extend(idx_list)
             continue
-        for op in operations:
-            existing = set(op.source_rule_ids)
-            for rid in idx_list:
-                if rid not in existing:
-                    op.source_rule_ids.append(rid)
-                    existing.add(rid)
-        consumed_rule_ids.update(idx_list)
-        logger.info(
-            f"  Phase B2 security={scheme_name!r} → attached {len(idx_list)} "
-            f"rule(s) to all {len(operations)} op(s)"
-        )
+        for owner in owners:
+            path_pieces.append(piece("path", idx_list, path=owner))
 
-    # ── PHASE C — schema groups: LLM picks which ops use the schema ─────────
-    schema_chain = pass2_schema_prompt | llm.with_structured_output(PlannerSchemaAttachment)
-    explicit_gaps: List[str] = []
-
-    for schema_name, idx_list in schema_groups.items():
-        oa_ref = _openapi_rag(schema_name) or "(no OpenAPI reference context)"
-        try:
-            attach: PlannerSchemaAttachment = invoke_structured(schema_chain, {
-                "schema_name": schema_name,
-                "schema_rules": _format_candidates(rules, idx_list),
-                "existing_plan": _format_existing_plan(operations, rules),
-                "openapi_reference": oa_ref,
-            }, "Planner Phase C")
-        except Exception as e:
-            logger.error(f"Planner Phase C → LLM failed for schema={schema_name}: {e}", exc_info=True)
-            attach = PlannerSchemaAttachment(attach_to_indices=[], rationale="LLM fallback")
-
-        valid_targets = [j for j in attach.attach_to_indices if 0 <= j < len(operations)]
-        if not valid_targets and operations:
-            # A rule defining a schema is the authority that the schema belongs
-            # in the document. Which operation references it is a separate
-            # question, and answering "none" is no reason to drop the
-            # definition: components.schemas is a sibling of paths, not an
-            # appendix to it, and a specification may declare a type that no
-            # operation happens to use.
-            #
-            # Dropping them here loses the schema from the document entirely,
-            # and every $ref pointing at it breaks with it. So an unclaimed
-            # schema goes to the first operation, which merely carries it — the
-            # Patcher defines a schema wherever its rules reach it.
-            valid_targets = [0]
-            logger.info(
-                f"  Phase C schema={schema_name} → no operation claims it; "
-                "attaching to the first so the definition still reaches the document"
+    callback_pieces: List[TargetOperation] = []
+    for (raw_path, method, name), idx_list in callback_groups.items():
+        owners = [op for op in live if _same_path(op.path, raw_path)
+                  and (not method or op.method == method)]
+        if not owners:
+            logger.warning(
+                f"  callback {name} of {method.upper() or '(any method)'} {raw_path} → "
+                f"the plan has no such operation; {len(idx_list)} rule(s) left as gaps"
             )
-
-        if valid_targets:
-            for j in valid_targets:
-                target = operations[j]
-                existing = set(target.source_rule_ids)
-                for rid in idx_list:
-                    if rid not in existing:
-                        target.source_rule_ids.append(rid)
-                        existing.add(rid)
-            consumed_rule_ids.update(idx_list)
-            logger.info(
-                f"  Phase C schema={schema_name} → attached {len(idx_list)} rule(s) "
-                f"to {len(valid_targets)} op(s)"
-            )
-        else:
-            # Only reachable when the plan holds no operation at all.
             for rid in idx_list:
-                rule = rules[rid]
                 explicit_gaps.append(
-                    f"[rule {rid}] schema_property / {rule.get('source_name', '?')} "
-                    f"(schema {schema_name}: the plan has no operation to carry it)"
+                    f"[rule {rid}] {rules[rid].get('rule_type', '?')} / "
+                    f"{rules[rid].get('source_name', '?')} (callback {name}: the plan "
+                    "has no operation to register it)"
                 )
-            logger.warning(
-                f"  Phase C schema={schema_name} → the plan has no operation; "
-                f"{len(idx_list)} rule(s) left as gaps"
-            )
+            continue
+        for op in owners:
+            callback_pieces.append(piece("callback", idx_list, path=op.path,
+                                         method=op.method, name=name))
+
+    logger.info(
+        f"Planner pieces → {sum(p.kind == 'schema' for p in type_pieces)} schema(s), "
+        f"{sum(p.kind == 'security' for p in type_pieces)} security scheme(s), "
+        f"{len(operations)} operation(s), {len(path_pieces)} path parameter piece(s), "
+        f"{len(callback_pieces)} callback(s)"
+    )
+    pieces = type_pieces + operations + path_pieces + callback_pieces
 
     # ── Gap report ──────────────────────────────────────────────────────────
-    # explicit_gaps carries the "schema X unused by any op" notes; the rest is
-    # whatever ended up unconsumed (unclassified rule_type, Phase A 'attach'
-    # with no kept_ids, etc.).
+    # explicit_gaps carries the callbacks with no operation to register them;
+    # the rest is whatever ended up unconsumed (unclassified rule_type, Phase A
+    # 'attach' with no kept_ids, a path no operation has, etc.).
     leftover = _unconsumed_rule_gaps(rules, consumed_rule_ids | set(left_out))
     gaps = explicit_gaps + leftover
     if gaps:
         logger.info(
             f"Planner gap check → {len(gaps)} unmapped rule(s) "
-            f"({len(explicit_gaps)} schema-only, {len(leftover)} other)"
+            f"({len(explicit_gaps)} callback, {len(leftover)} other)"
         )
 
     # ── Assemble final ExtractionPlan ────────────────────────────────────────
@@ -747,13 +703,13 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
 
     plan = ExtractionPlan(
         document_summary=document_summary,
-        operations_to_generate=operations,
+        operations_to_generate=pieces,
         probable_gaps=gaps,
     )
-    ops_dict = [op.model_dump() for op in operations]
+    ops_dict = [op.model_dump() for op in pieces]
 
     logger.info(
-        f"Planner Node complete — {len(operations)} operation(s): "
+        f"Planner Node complete — {len(pieces)} piece(s), {len(operations)} operation(s): "
         f"{by_action['create']} create / {by_action['update']} update / "
         f"{by_action['keep']} keep / {by_action['discard']} discard; "
         f"rules covered: {len(consumed_rule_ids)}/{len(rules) - len(left_out)}; "

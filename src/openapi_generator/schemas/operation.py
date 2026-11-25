@@ -5,7 +5,7 @@ Field descriptions are deliberately verbose because they double as the schema
 hint sent to the LLM via `llm.with_structured_output(...)`.
 """
 
-from typing import Any, Dict, List, Literal
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -16,17 +16,36 @@ Priority = Literal["high", "medium", "low"]
 # because structured output shows a model the values it may return, and a model
 # offered a method the bank never emits will eventually return one.
 HttpMethod = Literal["get", "put", "post", "delete", "patch"]
+# What one Patcher call writes (PROBLEMS P32). The address of each comes from
+# the rules, so the code — not the model — decides where the piece goes:
+#   schema    components.schemas.<name>
+#   security  components.securitySchemes.<name>
+#   operation paths.<path>.<method>, without its callbacks
+#   path      paths.<path>.parameters, the parameters every method shares
+#   callback  paths.<path>.<method>.callbacks.<name>
+PieceKind = Literal["schema", "security", "operation", "path", "callback"]
 
 
 class TargetOperation(BaseModel):
-    """One unit of work for the per-operation loop.
+    """One piece of the document for the build loop (PROBLEMS P32).
 
-    Identifies a single OpenAPI operation (path + HTTP method) that the
-    Patcher will generate, modify, or leave alone — together with which
-    rules from rules_bank justify it.
+    Most often an operation (path + HTTP method) the Patcher will generate,
+    modify, or leave alone; `kind` says when it is a schema, a security scheme,
+    the parameters a path shares, or a callback instead. Either way it carries
+    the rules from rules_bank that justify it, and only those.
     """
 
+    kind: PieceKind = Field(
+        default="operation",
+        description="What the piece is; its address follows from it (see PieceKind).",
+    )
+    name: str = Field(
+        default="",
+        description="The schema, security scheme or callback name; empty for the others.",
+    )
+
     path: str = Field(
+        default="",
         description=(
             "OpenAPI path template, exactly as it should appear under "
             "`paths` in the final document (e.g. '/{className}={id}', "
@@ -34,8 +53,13 @@ class TargetOperation(BaseModel):
             "braces around path variables."
         )
     )
-    method: HttpMethod = Field(
-        description="Lowercase HTTP method for this operation."
+    method: Union[HttpMethod, Literal[""]] = Field(
+        default="",
+        description=(
+            "Lowercase HTTP method for this operation (for a callback, the "
+            "operation that registers it). Empty for a schema, a security "
+            "scheme and a path's shared parameters."
+        ),
     )
     action: Action = Field(
         description=(
@@ -109,8 +133,8 @@ class ExtractionPlan(BaseModel):
 
 class OperationFragment(BaseModel):
     """
-    A self-contained OpenAPI fragment produced by the Patcher for one operation.
-    Will be merged into the final document by the Assembler.
+    What the Assembler merges: the Patcher's piece placed at its address by the
+    code (`paths` and `components` as they sit in the document).
     """
 
     path: str
@@ -127,52 +151,69 @@ class ValidationVerdict(BaseModel):
     new_missing_rules: List[str] = Field(default_factory=list)
 
 
-class PatcherCorrectedDocument(BaseModel):
-    """What the Patcher changed in the document, applying the Validator's fixes.
+class PatcherPiece(BaseModel):
+    """The content of ONE piece of the document (PROBLEMS P32).
 
-    Only what changed comes back. The fixes are applied together, in one call,
-    because some depend on each other — a schema added and the $ref pointing at
-    it — but what is RETURNED is just the parts they touched.
-
-    Returning the whole document is what this replaced, and the reasons are
-    worth keeping. A document rewritten end to end is rewritten by a model,
-    and every untouched line it restates is a line it can quietly alter, drop
-    or duplicate; the defences against that (merging key by key, stripping the
-    model's own report out of the YAML, refusing removals nobody asked for)
-    all existed to contain a rewrite nobody wanted. The cost also grew with
-    the document, so the better the pipeline got at filling it, the closer the
-    correction call came to its timeout — and past it, a round returned
-    nothing at all.
+    Only the content: the code places it at the piece's address, so the model
+    never decides where it goes. A schema comes back as the Schema Object, an
+    operation as the Operation Object, a callback as the Callback Object, a
+    path's shared parameters as `{"parameters": [...]}`.
     """
 
-    paths: Dict[str, Any] = Field(
+    content: Dict[str, Any] = Field(
         default_factory=dict,
         description=(
-            "Only the path items this correction changed, keyed by path — and "
-            "within each, only the methods that changed. A path left out is "
-            "left alone. Empty when no fix touched `paths`."
+            "The object to place at the piece's address, and nothing around it: "
+            "no `components`, no `paths`, no `schemas`, no name of the piece as "
+            "an outer key."
         ),
     )
-    components: Dict[str, Any] = Field(
-        default_factory=dict,
+
+
+class PatcherEdit(BaseModel):
+    """One edit to the assembled document: an action, a place and a value."""
+
+    action: Literal["set", "remove"] = Field(
         description=(
-            "Only the schemas this correction changed or added, under "
-            "`schemas`. A schema left out is left alone. Empty when no fix "
-            "touched `components`."
+            "'set' writes `value` at `where`, replacing what is there or "
+            "creating it; 'remove' takes out what is at `where`, and nothing above it."
+        )
+    )
+    where: str = Field(
+        description=(
+            "Dotted path of the place, with [i] for a list item, e.g. "
+            "'components.schemas.Foo.properties.bar' or "
+            "'paths./x.get.parameters[1]'. Name the narrowest place the fix "
+            "touches: a leaf, not the block holding it. To add a key whose name "
+            "itself holds a dot, set its parent with the key inside the value."
+        )
+    )
+    value: Optional[Any] = Field(
+        default=None,
+        description=(
+            "For 'set': the content of that one place, as JSON — an object, a "
+            "list, a string, a number or a boolean. Not used for 'remove'."
         ),
+    )
+
+
+class PatcherCorrectionEdits(BaseModel):
+    """The Validator's fixes, turned into edits of the document in place.
+
+    Only the places a fix names change; the code applies each edit at its
+    place, so nothing else is restated and nothing else can move. Returning
+    the changed blocks whole is what this replaced: to fix one leaf the model
+    rewrote the block holding it, and blocks came back at the wrong place
+    (PROBLEMS P30, P32).
+    """
+
+    edits: List[PatcherEdit] = Field(
+        default_factory=list,
+        description="Every edit, in the order to apply them.",
     )
     applied: List[str] = Field(
         default_factory=list,
-        description="Dotted path of each fix applied.",
-    )
-    removed: List[str] = Field(
-        default_factory=list,
-        description=(
-            "Dotted path of everything deliberately taken out of the document, "
-            "one entry per place removed, naming exactly what went and nothing "
-            "above it. A place left out of the returned blocks is kept unless "
-            "it is listed here, so anything meant to disappear must be named."
-        ),
+        description="The place (`where`) of each fix carried out.",
     )
     skipped: List[str] = Field(
         default_factory=list,
@@ -368,28 +409,6 @@ class PlannerPass2Op(BaseModel):
         ),
     )
     priority: Priority = Field(default="medium")
-    rationale: str = Field(default="")
-
-
-class PlannerSchemaAttachment(BaseModel):
-    """
-    Pass 2 Phase C verdict: which operations in the current plan should
-    receive the rule indices that describe properties of one schema.
-
-    The LLM sees the schema name, its grouped schema_property rules, and
-    the current plan. It returns the indices of operations whose request
-    body / response / parameters use that schema.
-    """
-
-    attach_to_indices: List[int] = Field(
-        default_factory=list,
-        description=(
-            "Zero-based indices into operations_plan whose operations use "
-            "this schema (e.g. via $ref in requestBody or responses). "
-            "Empty list means no operation in the plan uses the schema — "
-            "Planner records every rule index as a probable gap."
-        ),
-    )
     rationale: str = Field(default="")
 
 

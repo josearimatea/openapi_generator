@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from openapi_generator.nodes import assembler, patcher, reflector, validator
-from openapi_generator.schemas.operation import PatcherCorrectedDocument, ReflectorReview
+from openapi_generator.schemas.operation import PatcherCorrectionEdits, PatcherEdit, ReflectorReview
 from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
 from tests.unit._fakes import FakeLLM
 
@@ -101,11 +101,12 @@ def test_the_assembler_merges_only_what_belongs_and_accumulates_the_errors():
 
 def test_the_correction_keeps_misplaced_content_out(monkeypatch):
     monkeypatch.setattr(reflector, "document_rag_context", lambda *a, **k: ("", ""))
-    answer = PatcherCorrectedDocument(
-        paths={"/items": {"get": {"responses": {"200": {"description": "ok"}},
-                                  "components": {"schemas": {"Item": {}}}}}},
-        components={"Item": {"type": "object"}},
-    )
+    answer = PatcherCorrectionEdits(edits=[
+        PatcherEdit(action="set", where="paths./items.get",
+                    value={"responses": {"200": {"description": "ok"}},
+                           "components": {"schemas": {"Item": {}}}}),
+        PatcherEdit(action="set", where="components.Item", value={"type": "object"}),
+    ])
     state = {"final_openapi": {"paths": {"/items": {"get": {"responses": {}}}},
                                "components": {"schemas": {}}},
              "validation_errors": [{"action": "change", "ref": "paths./items.get", "instruction": "i"}]}

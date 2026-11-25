@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 _KEYWORDS = ("oneOf", "anyOf")
 _NESTED = re.compile(r"^(oneOf|anyOf|allOf)\s*:")
 _OWN_KEYS = ("properties", "required", "additionalProperties")
-_SCHEMA_OBJECT = re.compile(r"^components/schemas/([^./]+)$")
+_SCHEMA_OBJECT = re.compile(r"^components[/.]schemas[/.]([^/\s]+)$")   # names may hold - and . (P31)
 
 
 def split_members(value: str) -> List[str]:

@@ -1,9 +1,10 @@
 """
 Shared state for the OpenAPI generation graph.
 
-Loop unit: one OpenAPI operation (path + HTTP method).
-The graph processes operations sequentially. Per operation, it can retry
-the Patcher up to MAX_ITERATIONS times based on Validator feedback.
+Loop unit: one piece of the document (PROBLEMS P32) — a schema, a security
+scheme, an operation, the parameters a path shares, or a callback. The graph
+writes the pieces in order, one Patcher call each, and the code places each at
+its address; the assembled document is then reviewed and corrected by edits.
 
 Field ownership (which node writes what):
     spec_doc_path, rules_bank, legacy_openapi, openapi_target_path
@@ -49,12 +50,15 @@ class OpenAPIGenState(TypedDict, total=False):
     rag_exclude: List[Dict[str, Any]]
 
     # ── Planner output ────────────────────────────────────────
-    # List of operations to generate, ordered. Each item:
+    # The pieces to write, ordered: schemas, security schemes, operations, the
+    # parameters of each path, callbacks. Each item (schemas.operation.TargetOperation):
     #   {
-    #     "path": "/{MnSRoot}/ProvMnS/{MnSVersion}/...",
-    #     "method": "put",
-    #     "action": "create" | "update" | "keep",
-    #     "source_rule_ids": [int, ...],     # indices into rules_bank["rules"]
+    #     "kind": "schema" | "security" | "operation" | "path" | "callback",
+    #     "name": "<schema, scheme or callback name>",   # empty otherwise
+    #     "path": "/{className}={id}",                   # empty for schema/security
+    #     "method": "put",                               # operation, callback
+    #     "action": "create" | "update" | "keep" | "discard",
+    #     "source_rule_ids": [int, ...],     # this piece's rules, indices into rules_bank["rules"]
     #     "priority": "high" | "medium" | "low",
     #   }
     operations_plan: List[Dict[str, Any]]
@@ -69,7 +73,7 @@ class OpenAPIGenState(TypedDict, total=False):
     op_iteration_count: int
 
     # ── Patcher output (per operation) ────────────────────────
-    # OpenAPI fragment for the current op:
+    # The current piece placed at its address by the code (utils.pieces):
     #   {
     #     "paths": {"<path>": {"<method>": {...}}},
     #     "components": {"schemas": {...}, "parameters": {...}, ...},

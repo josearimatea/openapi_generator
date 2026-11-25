@@ -3,7 +3,7 @@ filter part), at any depth — while a name spelled like a report key is kept.""
 
 from openapi_generator.nodes import patcher, reflector
 from openapi_generator.nodes.patcher import _strip_report_keys
-from openapi_generator.schemas.operation import PatcherCorrectedDocument
+from openapi_generator.schemas.operation import PatcherCorrectionEdits, PatcherEdit
 from tests.unit._fakes import FakeLLM
 
 
@@ -43,13 +43,14 @@ def test_names_spelled_like_report_keys_are_content():
     assert repr(components) == before
 
 
-def test_correction_merges_content_and_drops_the_nested_report(monkeypatch):
+def test_an_edit_changes_its_place_and_drops_a_nested_report(monkeypatch):
     monkeypatch.setattr(reflector, "document_rag_context", lambda *a, **k: ("", ""))
-    document = {"paths": {"/x": {"get": {"responses": {"200": {"description": "old"}}}}},
+    document = {"paths": {"/x": {"get": {"responses": {"200": {"description": "old"}},
+                                         "summary": "kept"}}},
                 "components": {"schemas": {}}}
-    answer = PatcherCorrectedDocument(
-        paths={"/x": {"get": {"responses": {"200": {"description": "new"}},
-                              "applied": ["paths./x.get.responses.200"]}}},
+    answer = PatcherCorrectionEdits(
+        edits=[PatcherEdit(action="set", where="paths./x.get.responses.200",
+                           value={"description": "new", "applied": ["x"]})],
         applied=["paths./x.get.responses.200"],
     )
     state = {
@@ -59,7 +60,7 @@ def test_correction_merges_content_and_drops_the_nested_report(monkeypatch):
     }
     out = patcher.patcher_node(state, llm=FakeLLM(answer))
     assert out["final_openapi"]["paths"] == {
-        "/x": {"get": {"responses": {"200": {"description": "new"}}}}
+        "/x": {"get": {"responses": {"200": {"description": "new"}}, "summary": "kept"}}
     }
 
 

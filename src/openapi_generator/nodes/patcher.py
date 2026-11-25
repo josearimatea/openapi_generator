@@ -1,40 +1,50 @@
 """
-Patcher — up to 1 LLM call per operation, 2 RAGs (optional).
+Patcher — one piece of the document per LLM call (PROBLEMS P32).
 
-For the current TargetOperation in operations_plan[current_op_idx]:
+For the current piece in operations_plan[current_op_idx] — a schema, a
+security scheme, an operation, the parameters a path shares, or a callback
+(utils.pieces):
 
-  - Early-return for action in {'keep', 'discard'} → no LLM, no RAG. The
-    legacy fragment already in final_openapi is kept (the Assembler will
-    pop it when action='discard'). Returns an empty fragment.
+  - Early-return for an operation whose action is 'keep' or 'discard' → no
+    LLM. The legacy fragment already in final_openapi is kept (the Assembler
+    pops it when action='discard'). Returns an empty fragment.
 
-  Otherwise (action in {'create', 'update'}):
-    1. Collect the applicable rules from rules_bank["rules"] using the
-       indices in target_op.source_rule_ids (assembled by the Planner),
-       gating each one through _rule_verdict: rules the bank's Validator
-       rejected are dropped or marked DISPUTED depending on what the
-       Reflector thought of them.
-    2. Pull the legacy fragment for this (path, method) when action is
-       'update' (used as the baseline the LLM modifies).
-    3. Query the 3GPP RAG collection for spec context (optional —
-       degrades to "" if Qdrant or the collection is missing).
-    4. Query the OpenAPI 3.0 reference RAG (search_openapi_reference)
-       for authoritative spec excerpts (same graceful degradation).
-    5. On retry (op_iteration_count > 0): inject the Validator's per-op
-       feedback (validator_op_reflection + correction errors) as a
-       CORRECTION TASK section in the prompt.
-    6. Call the LLM with structured output (OperationFragment,
-       method='function_calling' so open-ended paths/schemas are accepted).
-    7. Re-anchor path/method on the output (the LLM occasionally renames
-       them; the Patcher overwrites with the target values).
+  Otherwise:
+    1. The piece's rules, and only those, from target.source_rule_ids, gated
+       through _rule_verdict: rules the bank's Validator rejected are dropped
+       or marked DISPUTED depending on what the Reflector thought of them.
+    2. The baseline: what the document (seeded from the legacy) already holds
+       at the piece's address, when it holds anything.
+    3. The context of the piece: the specification clauses its rules were read
+       from, by the clause number in their section_title (the Loader's
+       sections, no search); the names of the schemas the document defines, for $refs; for
+       an operation, the parameters its path declares for every method; the
+       OpenAPI 3.0 sections of the constructs it uses, asked by construct name.
+       A similarity search over the specification only when no clause was
+       found.
+    4. One LLM call (PatcherPiece): the content alone.
+    5. The code places the content at the piece's address, and checks it —
+       shape (utils.document_shape) and OpenAPI 3.0 structure. A piece that
+       fails is written once more, with what was wrong.
+
+  The model no longer sees the whole document, nor writes an operation and
+  every schema it carries in one answer: the largest of those answers were the
+  ones that went wrong, and blocks came back at places the model chose (P30,
+  P31).
+
+After the review, the Validator's fixes are applied as EDITS (action, place,
+value), each carried out by the code at its place; nothing else is restated.
 
 State reads:
-    operations_plan, current_op_idx, op_iteration_count,
-    rules_bank, legacy_openapi, final_openapi (for existing schemas),
-    validation_errors, validator_op_reflection
+    operations_plan, current_op_idx, op_iteration_count, rules_bank,
+    legacy_openapi, final_openapi, parsed_spec_sections, rag_exclude,
+    validation_errors
 
 State writes:
-    current_fragment        — OperationFragment dict (empty for keep/discard)
+    current_fragment        — the piece placed at its address (empty for keep/discard)
     op_iteration_count      — incremented by 1
+    op_context              — per operation, the context it was written from
+    shape_errors            — what a piece or an edit put where it cannot go
 
 LLM/Retriever injection:
     llm        — passed via build_openapi_gen_graph(llm=...); falls back
@@ -54,20 +64,39 @@ import yaml
 
 from openapi_generator.config import get_logger
 from openapi_generator.config.settings import RULE_RESCUE_CONFIDENCE
-from openapi_generator.prompts.patcher_prompts import patcher_prompt
-from openapi_generator.schemas.operation import OperationFragment
+from openapi_generator.prompts.patcher_prompts import patcher_prompt, piece_task
+from openapi_generator.schemas.operation import PatcherPiece
 from openapi_generator.schemas.rule_types import format_for_prompt
 from openapi_generator.utils.bank_gaps import declared_incomplete_refs
 from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
 from openapi_generator.utils.parsers import normative_only
+from openapi_generator.utils.pieces import existing_content, piece_address, piece_label, place
 from openapi_generator.utils.structured import invoke_structured
 
 logger = get_logger(__name__)
 
-# The full taxonomy, not just the types this operation happens to carry: the
+# The full taxonomy, not just the types this piece happens to carry: the
 # guidance has to hold for any MnS, and a bank that starts emitting a type the
 # prompt never described would otherwise be handled blind.
 RULE_TYPE_GUIDE = format_for_prompt()
+
+# A piece that fails its check is written once more, with what was wrong.
+PIECE_ATTEMPTS = 2
+# How much of the specification one call reads: each source clause, and all.
+CLAUSE_CHARS = 12000
+CLAUSES_CHARS = 30000
+# OpenAPI reference sections per piece. The default (10) was 16 to 20 thousand
+# characters per call, most of it about other constructs (P31).
+REFERENCE_CHUNKS = 4
+
+# The constructs each kind of piece is made of, for the OpenAPI reference.
+_PIECE_CONSTRUCTS = {
+    "schema": "Schema Object",
+    "security": "Security Scheme Object",
+    "operation": "Operation Object",
+    "path": "Path Item Object Parameter Object",
+    "callback": "Callback Object Path Item Object",
+}
 
 
 def _empty_fragment(target_op: Dict[str, Any]) -> Dict[str, Any]:
@@ -181,127 +210,6 @@ def _build_rules_block(
     return ("\n".join(lines) if lines else "(no usable rule for this operation)"), buckets
 
 
-def _legacy_fragment_for(
-    legacy_openapi: Optional[Dict[str, Any]],
-    path: str,
-    method: str,
-) -> str:
-    """Pretty-print the legacy fragment for (path, method) as YAML.
-
-    Returns "" when no legacy is provided or when the operation is absent.
-    """
-    if not legacy_openapi:
-        return ""
-    paths = legacy_openapi.get("paths") or {}
-    op = (paths.get(path) or {}).get(method)
-    if not op:
-        return ""
-    snippet = {path: {method: op}}
-    try:
-        return yaml.safe_dump(snippet, sort_keys=False, allow_unicode=True).strip()
-    except Exception as e:
-        logger.warning(f"Patcher → could not serialize legacy fragment: {e}")
-        return json.dumps(snippet, indent=2, ensure_ascii=False)
-
-
-def _document_so_far(final_openapi: Optional[Dict[str, Any]]) -> str:
-    """The document as it stands, for the operation about to be written.
-
-    Operations are written one per call, and each one lands in a document the
-    calls before it have been building. Showing that document is what lets the
-    model check instead of assume: whether a schema is already defined, whether
-    a parameter is already declared on the path, what the operations written so
-    far look like.
-
-    It used to be a list of schema names, and the gap showed. A rule addressed
-    to the path describes a parameter every method shares, so it reaches every
-    call — and with no way to see that an earlier call had already written it,
-    each one wrote it again, inside its own operation. The result duplicated
-    what the path already declared and shifted the positions of everything
-    after it.
-
-    The whole document goes, not a summary of it. A summary is a guess about
-    which question will be asked next, and the guess was wrong once already.
-    """
-    document = final_openapi or {}
-    if not (document.get("paths") or (document.get("components") or {}).get("schemas")):
-        return "(nothing written yet — this is the first operation)"
-    try:
-        return yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
-    except Exception as e:
-        logger.warning(f"Patcher → could not serialise the document so far: {e}")
-        return "(the document so far could not be serialised)"
-
-
-def _build_correction_task(
-    validation_errors: List[Dict[str, Any]],
-    validator_op_reflection: Dict[str, Any],
-) -> str:
-    """Render the Validator's per-op feedback for a retry attempt."""
-    if not validation_errors and not validator_op_reflection:
-        return ""
-
-    lines = [
-        "CORRECTION TASK — this is a retry for the same operation.",
-        "Apply the changes listed below to your previous fragment. Do NOT",
-        "discard parts that were already correct; modify only what is flagged.",
-        "",
-    ]
-
-    corrections = [e for e in validation_errors if e.get("error_type") == "correction"]
-    if corrections:
-        lines.append("ITEMS TO CORRECT:")
-        for i, err in enumerate(corrections, start=1):
-            lines.append(
-                f"  {i}. stage={err.get('stage', '?')} ref={err.get('ref', '?')}\n"
-                f"     instruction: {err.get('instruction', '?')}"
-            )
-        lines.append("")
-
-    summary = validator_op_reflection.get("summary") if validator_op_reflection else ""
-    if summary:
-        lines.append(f"VALIDATOR SUMMARY:\n  {summary}")
-    missing_rules = (validator_op_reflection or {}).get("missing_rules") or []
-    if missing_rules:
-        lines.append("RULES STILL MISSING:")
-        for m in missing_rules:
-            lines.append(f"  - {m}")
-    structural = (validator_op_reflection or {}).get("structural_issues") or []
-    if structural:
-        lines.append("STRUCTURAL ISSUES:")
-        for s in structural:
-            lines.append(f"  - {s}")
-    semantic = (validator_op_reflection or {}).get("semantic_priorities") or []
-    if semantic:
-        lines.append("SEMANTIC PRIORITIES:")
-        for s in semantic:
-            lines.append(f"  - {s}")
-
-    return "\n".join(lines)
-
-
-def _strip_ref_siblings(node: Any, _at: str = "") -> List[str]:
-    """Drop keys sitting beside a `$ref`, in place. Returns the paths cleaned.
-
-    OpenAPI 3.0 defines `$ref` as exclusive: a parser resolves the reference and
-    ignores every sibling key, so `description`/`type`/`example` written next to
-    one are silently lost. The Patcher prompt forbids them, but the guarantee is
-    cheap to enforce here and keeps an LLM slip from reaching the document.
-    """
-    cleaned: List[str] = []
-    if isinstance(node, dict):
-        if "$ref" in node and len(node) > 1:
-            for key in [k for k in node if k != "$ref"]:
-                node.pop(key)
-                cleaned.append(f"{_at}.{key}" if _at else key)
-        for key, value in node.items():
-            cleaned.extend(_strip_ref_siblings(value, f"{_at}.{key}" if _at else str(key)))
-    elif isinstance(node, list):
-        for i, value in enumerate(node):
-            cleaned.extend(_strip_ref_siblings(value, f"{_at}[{i}]"))
-    return cleaned
-
-
 # The model's report on its own correction work (PatcherCorrectedDocument's
 # applied / skipped / removed). Not OpenAPI, so it must never reach the document.
 _REPORT_KEYS = frozenset({"applied", "skipped", "removed"})
@@ -407,7 +315,9 @@ _CONSTRUCT_BY_SIGNAL = {
 }
 
 
-def _openapi_reference_query(rules: List[Dict[str, Any]], indices: List[int]) -> str:
+def _openapi_reference_query(
+    rules: List[Dict[str, Any]], indices: List[int], base: str = ""
+) -> str:
     """Name the OpenAPI constructs this fragment will use, for the reference RAG.
 
     The two RAGs need different questions. The 3GPP collection is asked in the
@@ -416,9 +326,11 @@ def _openapi_reference_query(rules: List[Dict[str, Any]], indices: List[int]) ->
     OpenAPI 3.0 document, where those words never occur — asking it the same
     question returns whatever sits nearby rather than the sections that govern
     what we are about to write. The rules already say which constructs the
-    fragment will contain, so we ask for those by name.
+    fragment will contain, so we ask for those by name. `base` names the
+    construct the piece itself is (a Schema Object, a Callback Object), asked
+    first.
     """
-    wanted = []
+    wanted = [base] if base else []
     for i in indices:
         if not 0 <= i < len(rules):
             continue
@@ -505,40 +417,366 @@ def _decide_servers(
     return [server]
 
 
-def _rag_query_for(target_op: Dict[str, Any], rules: List[Dict[str, Any]]) -> str:
-    """Compose a short query for the RAG retriever from the op + first rules."""
-    parts: List[str] = []
-    method = (target_op.get("method") or "").upper()
-    path = target_op.get("path") or ""
-    if method and path:
-        parts.append(f"{method} {path}")
-    # Add the source_name of the first 2 rules for extra anchoring.
-    seen: set = set()
-    for r in rules[:6]:
-        name = r.get("source_name")
-        if name and name not in seen:
-            parts.append(name)
-            seen.add(name)
-        if len(seen) >= 2:
+# ── The context of one piece ─────────────────────────────────────────────
+
+_CLAUSE_NUMBER = re.compile(r"^\s*(\d+(?:\.[0-9A-Za-z]+)*)(?=\s|$)")
+
+
+def _clause_number(title: str) -> str:
+    """The clause number a heading starts with ('12.1.1.4.1a.1 Type Resource' → '12.1.1.4.1a.1')."""
+    match = _CLAUSE_NUMBER.match(str(title or ""))
+    return match.group(1) if match else ""
+
+
+def _source_clauses(
+    rules: List[Dict[str, Any]],
+    indices: List[int],
+    sections: List[Dict[str, Any]],
+) -> Tuple[str, List[str]]:
+    """The specification text the piece's rules were read from, and the clause numbers.
+
+    Every rule carries the clause it came from. Those clauses are the exact
+    context of the piece, taken from the Loader's sections — no search. A
+    search by similarity, asked "PUT /{className}={id} — createMOI", brought
+    back TS 28.831's change proposals and the YANG mapping instead (P31).
+
+    Matched by the clause NUMBER in the titles, never by `section_id`: each
+    repository numbers the sections it parses in its own sequence, and for TS
+    28.532 the bank's is two behind the Loader's — matched by id, Resource
+    would have been given the clause of CorrelatedNotification. A clause
+    without a number is matched by its whole title.
+    """
+    by_key: Dict[str, Dict[str, Any]] = {}
+    for section in sections or []:
+        title = str(section.get("title") or "").strip()
+        by_key.setdefault(_clause_number(title) or title, section)
+    wanted: List[str] = []
+    for i in indices:
+        if 0 <= i < len(rules):
+            title = str(rules[i].get("section_title") or "").strip()
+            key = _clause_number(title) or title
+            if key and key not in wanted:
+                wanted.append(key)
+    blocks: List[str] = []
+    found: List[str] = []
+    total = 0
+    for key in wanted:
+        section = by_key.get(key)
+        if not section:
+            continue
+        text = (section.get("content") or "").strip() or "(no text of its own)"
+        if len(text) > CLAUSE_CHARS:
+            text = text[:CLAUSE_CHARS] + "\n[… clause cut here]"
+        block = f"§ {section.get('title') or key}\n{text}"
+        if total + len(block) > CLAUSES_CHARS and blocks:
+            logger.info(f"Patcher → clause {key} left out: the clauses reached {total} characters")
+            continue
+        blocks.append(block)
+        found.append(key)
+        total += len(block)
+    return "\n\n---\n\n".join(blocks), found
+
+
+def _schema_names(state: dict, own: str = "") -> str:
+    """The schemas this document defines, by name: what a local $ref may point at."""
+    from openapi_generator.utils.reference_gaps import rule_schemas
+
+    names = set(rule_schemas(state.get("rules_bank")))
+    for source in (state.get("final_openapi"), state.get("legacy_openapi")):
+        names |= set(((source or {}).get("components") or {}).get("schemas") or {})
+    names.discard(own)
+    return ", ".join(sorted(names)) or "(none)"
+
+
+def _path_parameters(plan: List[Dict[str, Any]], rules: List[Dict[str, Any]], path: str) -> str:
+    """For an operation: the parameters its path declares for every method."""
+    lines = []
+    for item in plan:
+        if item.get("kind") == "path" and item.get("path") == path:
+            for rid in item.get("source_rule_ids") or []:
+                if 0 <= rid < len(rules):
+                    mapping = rules[rid].get("openapi_mapping") or {}
+                    lines.append(f"  - {mapping.get('openapi_field', '?')} "
+                                 f"({rules[rid].get('source_name', '?')})")
+    return "\n".join(lines) or "(none)"
+
+
+def _as_yaml(node: Any) -> str:
+    try:
+        return yaml.safe_dump(node, sort_keys=False, allow_unicode=True).strip()
+    except Exception:
+        return json.dumps(node, indent=2, ensure_ascii=False)
+
+
+def _piece_problems(
+    piece: Dict[str, Any], fragment: Dict[str, Any], aside: List[Dict[str, Any]]
+) -> List[Dict[str, str]]:
+    """What is wrong with a piece before it joins the document: shape and structure.
+
+    Run on copies: the Assembler runs the shape check again and takes out what
+    does not belong. Local $refs are not checked here — other pieces define
+    their targets — only the OpenAPI 3.0 structure of the piece itself.
+    """
+    from openapi_generator.utils.openapi_validity import _schema_problems
+
+    paths = copy.deepcopy(fragment.get("paths") or {})
+    components = copy.deepcopy(fragment.get("components") or {})
+    problems = [{"where": a["where"], "problem": a["problem"]} for a in aside]
+    problems += [{"where": e["where"], "problem": e["problem"]}
+                 for e in check_paths_shape(paths) + check_components_shape(components)]
+    if not (fragment.get("paths") or fragment.get("components")):
+        problems.append({"where": piece_address(piece), "problem": "the piece came back empty"})
+    if problems:
+        return problems
+
+    probe = {"openapi": "3.0.1", "info": {"title": "piece", "version": "0"},
+             "paths": copy.deepcopy(fragment.get("paths") or {})}
+    if fragment.get("components"):
+        probe["components"] = copy.deepcopy(fragment["components"])
+    if piece.get("kind") == "callback":
+        # The owner operation is another piece; only its callbacks are here.
+        owner = probe["paths"][piece["path"]][piece["method"]]
+        owner.setdefault("responses", {"default": {"description": "owner"}})
+    return _schema_problems(probe)
+
+
+def _problems_block(problems: List[Dict[str, str]], previous: Dict[str, Any]) -> str:
+    lines = ["YOUR PREVIOUS ANSWER FOR THIS PIECE WAS WRONG — write the piece again,",
+             "fixing these and changing nothing else:"]
+    lines += [f"  - {p['where']}: {p['problem']}" for p in problems]
+    lines += ["", "Your previous content:", _as_yaml(previous), ""]
+    return "\n".join(lines)
+
+
+def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
+    """Write the current piece: one LLM call (two when the check fails), placed by code."""
+    plan = state.get("operations_plan") or []
+    idx = state.get("current_op_idx", 0)
+    iteration = state.get("op_iteration_count", 0)
+    target = plan[idx]
+    kind = target.get("kind") or "operation"
+    label = piece_label(target)
+    action = target.get("action", "create")
+    logger.info(f"Patcher → piece {idx + 1}/{len(plan)} ({label}) action={action}")
+
+    if kind == "operation" and action in ("keep", "discard"):
+        logger.info(f"Patcher → skipping LLM for action={action} on {label}")
+        return {"current_fragment": _empty_fragment(target), "op_iteration_count": iteration + 1}
+
+    rules_bank = state.get("rules_bank") or {}
+    rules: List[Dict[str, Any]] = rules_bank.get("rules") or []
+    ids = target.get("source_rule_ids") or []
+
+    applicable_rules, buckets = _build_rules_block(rules, ids, declared_incomplete_refs(rules_bank))
+    logger.info(
+        f"Patcher → rules for {label}: {len(buckets['ok'])} validated, "
+        f"{len(buckets['review'])} disputed (kept for review), {len(buckets['drop'])} dropped"
+    )
+
+    baseline = existing_content(state.get("final_openapi"), target)
+    if baseline is None:
+        baseline = existing_content(state.get("legacy_openapi"), target)
+
+    clauses, clause_ids = _source_clauses(rules, ids, state.get("parsed_spec_sections") or [])
+    rag_context = ""
+    if not clauses:
+        # Only when the rules name no clause the Loader has: a complement, never the source.
+        if retriever is None:
+            from openapi_generator.rag.retriever import get_relevant_chunks
+            retriever = get_relevant_chunks
+        from openapi_generator.rag.retriever import excluding
+        names = " — ".join(dict.fromkeys(
+            rules[i].get("source_name") or "" for i in ids if 0 <= i < len(rules)))
+        try:
+            chunks = excluding(retriever, state.get("rag_exclude"))(
+                f"{label} — {names}".strip(" —"), k=3)
+            rag_context = "\n\n---\n\n".join(chunks or [])
+        except Exception as e:
+            logger.warning(f"Patcher → 3GPP RAG call failed: {e}")
+    logger.info(
+        f"Patcher → context for {label}: clauses {', '.join(clause_ids) or '(none)'}"
+        + ("" if clauses else f"; similarity search {'found passages' if rag_context else 'found nothing'}")
+    )
+
+    reference = ""
+    reference_query = _openapi_reference_query(rules, ids, _PIECE_CONSTRUCTS.get(kind, ""))
+    try:
+        from openapi_generator.tools.rag_tools import search_openapi_reference
+        reference = search_openapi_reference(reference_query, k=REFERENCE_CHUNKS) or ""
+    except Exception as e:
+        logger.warning(f"Patcher → OpenAPI reference RAG call failed: {e}")
+
+    summary = [f"kind    : {kind}", f"address : {piece_address(target)}", f"action  : {action}"]
+    if target.get("name"):
+        summary.insert(1, f"name    : {target['name']}")
+    if target.get("path"):
+        summary.insert(1, f"path    : {target['path']}"
+                       + (f"\nmethod  : {target['method']}" if target.get("method") else ""))
+
+    inputs = {
+        "piece_task": piece_task(kind),
+        "piece_summary": "\n".join(summary),
+        "applicable_rules": applicable_rules,
+        "baseline": _as_yaml(baseline) if baseline is not None else "(none)",
+        "source_clauses": clauses or "(no source clause found)",
+        "schema_names": _schema_names(state, target.get("name", "") if kind == "schema" else ""),
+        "path_parameters": (_path_parameters(plan, rules, target.get("path", ""))
+                            if kind == "operation" else "(not an operation)"),
+        "rag_context": rag_context or "(not needed: the source clauses are above)"
+        if clauses else rag_context or "(nothing found)",
+        "openapi_reference": reference or "(OpenAPI reference unavailable for this run)",
+        "rule_type_guide": RULE_TYPE_GUIDE,
+        "problems_to_fix": "",
+    }
+
+    chain = patcher_prompt | llm.with_structured_output(PatcherPiece, method="function_calling")
+    fragment: Dict[str, Any] = {}
+    aside: List[Dict[str, Any]] = []
+    for attempt in range(1, PIECE_ATTEMPTS + 1):
+        try:
+            answer: PatcherPiece = invoke_structured(chain, inputs, "Patcher")
+        except Exception as e:
+            logger.error(f"Patcher → LLM call failed for {label}: {e}", exc_info=True)
             break
-    return " — ".join(parts) if parts else (target_op.get("path") or "")
+        fragment, aside = place(target, answer.content)
+        problems = _piece_problems(target, fragment, aside)
+        if not problems:
+            break
+        for p in problems:
+            logger.warning(f"Patcher → {label}, attempt {attempt}: {p['where']}: {p['problem']}")
+        inputs["problems_to_fix"] = _problems_block(problems, answer.content)
+
+    if not fragment:
+        return {"current_fragment": _empty_fragment(target), "op_iteration_count": iteration + 1}
+
+    logger.info(f"Patcher → wrote {label} at {piece_address(target)}")
+    out: Dict[str, Any] = {
+        "current_fragment": fragment,
+        "op_iteration_count": iteration + 1,
+        # What the piece held that belongs to another piece stays out.
+        "shape_errors": (state.get("shape_errors") or []) + aside,
+    }
+
+    # Kept for the Reflector, which reviews each operation with its path's
+    # parameters and its callbacks: judged against other passages, a sound
+    # operation can be made to look wrong.
+    if kind in ("operation", "path", "callback"):
+        context = dict(state.get("op_context") or {})
+        owners = ([f"{target['method']} {target['path']}"] if kind != "path" else
+                  [f"{p.get('method')} {p.get('path')}" for p in plan
+                   if p.get("kind") == "operation" and p.get("path") == target.get("path")])
+        for key in owners:
+            kept = dict(context.get(key) or {})
+            text = clauses or rag_context
+            if text and text not in (kept.get("rag_context") or ""):
+                kept["rag_context"] = "\n\n---\n\n".join(
+                    t for t in (kept.get("rag_context"), text) if t)
+            kept.setdefault("openapi_reference", reference)
+            context[key] = kept
+        out["op_context"] = context
+
+    # `servers` belongs to the document, not to any piece, so it is settled
+    # once — on the first piece that produces paths, which are what identify
+    # the service when a specification defines several.
+    final_openapi = state.get("final_openapi")
+    paths_block = fragment.get("paths") or {}
+    if final_openapi is not None and not final_openapi.get("servers") and paths_block:
+        document_paths = sorted(set(final_openapi.get("paths") or {}) | set(paths_block))
+        spec_text = ""
+        spec_path = state.get("spec_doc_path") or ""
+        if spec_path:
+            try:
+                # Normative text only, as the Loader reads it. The annex holds
+                # the finished OpenAPI documents, `servers` block included.
+                spec_text = normative_only(Path(spec_path).read_text(encoding="utf-8"))
+            except Exception as e:
+                logger.warning(f"Patcher → could not read the spec for servers: {e}")
+        if retriever is None:
+            from openapi_generator.rag.retriever import get_relevant_chunks
+            retriever = get_relevant_chunks
+        from openapi_generator.rag.retriever import excluding
+        updated = copy.deepcopy(final_openapi)
+        updated["servers"] = _decide_servers(
+            llm, excluding(retriever, state.get("rag_exclude")), spec_text,
+            document_paths, state.get("spec_collection", ""),
+        )
+        out["final_openapi"] = updated
+    return out
+
+
+# ── Correction by edits ──────────────────────────────────────────────────
+
+def _balanced(segment: str) -> bool:
+    return segment.count("{") == segment.count("}")
+
+
+def _set_at(document: Dict[str, Any], where: str, value: Any) -> bool:
+    """Write `value` at the dotted place `where`, creating what is missing. False when it cannot.
+
+    An existing place is found as _locate finds it (keys holding dots, list
+    indices). A missing one is created below the deepest place that exists,
+    one key per step — unless a step is half of a key holding a dot (a brace
+    left open), which could only be guessed: that edit is refused. A list
+    grows only at its end.
+    """
+    segments = [s for s in where.split(".") if s]
+    if not segments:
+        return False
+    found = _locate(document, segments)
+    if found is not None:
+        parent, key = found
+        parent[key] = copy.deepcopy(value)
+        return True
+    for cut in range(len(segments) - 1, -1, -1):
+        if cut:
+            above = _locate(document, segments[:cut])
+            if above is None:
+                continue
+            node = above[0][above[1]]
+        else:
+            node = document
+        rest = segments[cut:]
+        if not all(_balanced(s) for s in rest):
+            return False
+        for step in rest[:-1]:
+            if not isinstance(node, dict) or "[" in step:
+                return False
+            node = node.setdefault(step, {})
+        last = rest[-1]
+        indexed = re.fullmatch(r"(.*?)((?:\[\d+\])+)", last)
+        if indexed:
+            key, positions = indexed.group(1), [int(i) for i in _INDEX.findall(indexed.group(2))]
+            container = node.get(key) if key else node
+            if key and container is None and isinstance(node, dict) and positions == [0]:
+                node[key] = [copy.deepcopy(value)]
+                return True
+            for position in positions[:-1]:
+                if not isinstance(container, list) or position >= len(container):
+                    return False
+                container = container[position]
+            if isinstance(container, list) and positions[-1] == len(container):
+                container.append(copy.deepcopy(value))
+                return True
+            return False
+        if not isinstance(node, dict):
+            return False
+        node[last] = copy.deepcopy(value)
+        return True
+    return False
 
 
 def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
-    """Apply the Validator's fixes to the assembled document.
+    """Apply the Validator's fixes to the assembled document, as edits.
 
-    One call for all of them. The fixes touch places spread across the document
-    and some depend on each other — a schema added and the $ref pointing at it —
-    so applying them one at a time would have each call rewrite what the last
-    one just did.
-
-    The document is edited rather than generated again: everything no fix names
-    comes back untouched, which is the point. Regenerating would put work
-    already judged correct back at risk.
+    One call for all of them: the fixes touch places spread across the
+    document and some depend on each other — a schema added and the $ref
+    pointing at it. The model returns edits (action, place, value) and the code
+    carries each out at its place, so everything no edit names stays exactly as
+    it was; nothing is restated (P32).
     """
     from openapi_generator.nodes.reflector import document_rag_context
     from openapi_generator.prompts.patcher_prompts import patcher_correction_prompt
-    from openapi_generator.schemas.operation import PatcherCorrectedDocument
+    from openapi_generator.schemas.operation import PatcherCorrectionEdits
 
     document = state.get("final_openapi") or {}
     fixes = state.get("validation_errors") or []
@@ -563,9 +801,9 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
 
     try:
         chain = patcher_correction_prompt | llm.with_structured_output(
-            PatcherCorrectedDocument, method="function_calling"
+            PatcherCorrectionEdits, method="function_calling"
         )
-        corrected: PatcherCorrectedDocument = invoke_structured(chain, {
+        corrected: PatcherCorrectionEdits = invoke_structured(chain, {
             "document_yaml": yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
             "fixes": fixes_block,
             "applicable_rules": rules_block,
@@ -574,95 +812,64 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     except Exception as e:
         # Includes an answer that did not parse (invoke_structured raises on
         # None). Leave the document as it was; the round is spent either way,
-        # and the budget in graph.conditions stops the loop. A round is cheap to
-        # lose; the document this run has been building is not.
+        # and the budget in graph.conditions stops the loop.
         logger.error(f"Patcher → correction pass failed: {e}", exc_info=True)
         return {"op_iteration_count": iteration + 1, "validation_errors": []}
 
-    # Take what came back key by key rather than swapping the blocks whole. The
-    # correction returns only the blocks it changed, and each one replaces its
-    # counterpart here while everything else stays as it was.
-    #
-    # So the merge never removes anything. What is absent from the answer is
-    # kept, full stop: absence means "not touched", and no amount of cross-
-    # referencing with the fix list turns it into "deleted". Inferring intent
-    # from silence is what cost a whole operation once — a `remove` aimed at a
-    # response matched its ancestor by string prefix and took the operation,
-    # its callbacks and all, against a model that had reported applying
-    # nothing. Removal is now a statement the model makes, not a guess this
-    # code makes on its behalf.
     updated = copy.deepcopy(document)
+    for edit in corrected.edits:
+        logger.debug(f"Patcher → edit {edit.action} at {edit.where}: {str(edit.value)[:200]}")
 
-    def merge(into: Dict[str, Any], came_back: Dict[str, Any], at: str) -> None:
-        for key, value in came_back.items():
-            here = f"{at}.{key}" if at else key
-            if isinstance(value, dict) and isinstance(into.get(key), dict):
-                merge(into[key], value, here)
-            else:
-                into[key] = value
-
-    returned_paths = copy.deepcopy(corrected.paths or {})
-    returned_components = copy.deepcopy(corrected.components or {})
-    # Where the returned blocks were put, before any check (P30, F).
-    logger.debug(
-        "Patcher → correction returned paths "
-        f"{sorted(returned_paths)} and components "
-        f"{ {k: sorted(v) if isinstance(v, dict) else type(v).__name__ for k, v in returned_components.items()} }"
-    )
-    stripped = (
-        _strip_report_keys(returned_paths, "paths", names=True)
-        + _strip_report_keys(returned_components, "components")
-    )
-    if stripped:
-        logger.warning(
-            "Patcher → the correction nested its own report inside the blocks it "
-            f"returned; dropped {len(stripped)} key(s): {', '.join(stripped)}"
-        )
-
-    # What the correction put where OpenAPI 3.0 does not allow it stays out of
-    # the document and goes to the next review as a shape error.
-    shape_errors = (
-        check_paths_shape(returned_paths) + check_components_shape(returned_components)
-    )
-    for error in shape_errors:
-        logger.warning(f"Patcher → shape error at {error['where']}: {error['problem']}")
-
-    if returned_paths:
-        merge(updated.setdefault("paths", {}), returned_paths, "paths")
-    if returned_components:
-        merge(updated.setdefault("components", {}), returned_components, "components")
-
-    # Carry out the removals the model declared — and only those. The dotted
-    # path is resolved against the document's own keys down to the parent, and
-    # the last key is the one that goes: `a.b.c` removes `c` from `b`, never `b`
-    # from `a`.
-    #
-    # A path that does not resolve is a disagreement between what the model says
-    # it did and what the document holds, so it is logged rather than passed
-    # over. Silence here would hide both a removal that did not happen and a
-    # model describing edits it never made.
-    # Every path is resolved first, then the items go: list items from the
-    # highest index down, so a removal never shifts the index of the next one.
-    located = []
-    for path in corrected.removed:
-        found = _locate(updated, [s for s in path.split(".") if s])
-        if found is not None:
-            located.append((path, found))
+    # Every place names the document as it stood before the edits. The sets go
+    # first, in order; then the removals, every one resolved before any goes,
+    # list items from the highest index down, so that no edit shifts the place
+    # another one names. A place that does not resolve is a disagreement
+    # between what the model says and what the document holds: logged, never
+    # passed over.
+    not_done: List[str] = []
+    for edit in [e for e in corrected.edits if e.action == "set"]:
+        value = edit.value
+        if isinstance(value, (dict, list)):
+            stripped = _strip_report_keys(value, edit.where)
+            if stripped:
+                logger.warning(f"Patcher → dropped the model's report keys from an edit: {stripped}")
+        if _set_at(updated, edit.where, value):
+            logger.info(f"Patcher → set {edit.where}")
         else:
+            not_done.append(edit.where)
+            logger.warning(f"Patcher → could not set {edit.where}; nothing was changed there")
+
+    located = []
+    for edit in [e for e in corrected.edits if e.action == "remove"]:
+        found = _locate(updated, [s for s in edit.where.split(".") if s])
+        if found is not None:
+            located.append((edit.where, found))
+        else:
+            not_done.append(edit.where)
             logger.warning(
-                f"Patcher → declared a removal of {path}, which the document "
+                f"Patcher → declared a removal of {edit.where}, which the document "
                 "does not have; nothing was removed"
             )
-    for path, (parent, key) in sorted(
+    for where, (parent, key) in sorted(
         located, key=lambda item: item[1][1] if isinstance(item[1][1], int) else -1,
         reverse=True,
     ):
         parent.pop(key)
-        logger.info(f"Patcher → removed {path}")
+        logger.info(f"Patcher → removed {where}")
+
+    # What an edit put where OpenAPI 3.0 does not allow it stays out of the
+    # document and goes to the next review as a shape error.
+    shape_errors = (
+        check_paths_shape(updated.get("paths") or {})
+        + check_components_shape(updated.get("components") or {})
+    )
+    for error in shape_errors:
+        logger.warning(f"Patcher → shape error at {error['where']}: {error['problem']}")
 
     logger.info(
-        f"Patcher → applied {len(corrected.applied)} fix(es)"
-        + (f", removed {len(corrected.removed)}" if corrected.removed else "")
+        f"Patcher → {len(corrected.edits) - len(not_done)} edit(s) applied for "
+        f"{len(corrected.applied)} fix(es)"
+        + (f", {len(not_done)} not applicable" if not_done else "")
         + (f", skipped {len(corrected.skipped)}" if corrected.skipped else "")
     )
     for skipped in corrected.skipped:
@@ -687,18 +894,16 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
 
 
 def patcher_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
-    # Two modes. With fixes pending, the document is corrected as a whole;
-    # otherwise the next operation in the plan is generated.
+    # Two modes. With fixes pending, the document is corrected by edits;
+    # otherwise the next piece in the plan is written.
+    if llm is None and (state.get("validation_errors") or state.get("operations_plan")):
+        from openapi_generator.config.llm_config import get_llm
+        llm = get_llm()
     if state.get("validation_errors"):
-        if llm is None:
-            from openapi_generator.config.llm_config import get_llm
-            llm = get_llm()
         return _apply_corrections(state, llm, retriever)
 
     plan = state.get("operations_plan") or []
     idx = state.get("current_op_idx", 0)
-    iteration = state.get("op_iteration_count", 0)
-
     if not (0 <= idx < len(plan)):
         logger.error(
             f"Patcher → current_op_idx={idx} out of bounds (plan size={len(plan)}); "
@@ -706,200 +911,6 @@ def patcher_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         )
         return {
             "current_fragment": _empty_fragment({}),
-            "op_iteration_count": iteration + 1,
+            "op_iteration_count": state.get("op_iteration_count", 0) + 1,
         }
-
-    target_op = plan[idx]
-    path = target_op.get("path", "")
-    method = target_op.get("method", "")
-    action = target_op.get("action", "create")
-    source_rule_ids = target_op.get("source_rule_ids") or []
-    op_label = f"{method.upper()} {path}"
-
-    logger.info(
-        f"Patcher → op {idx + 1}/{len(plan)} ({op_label}) "
-        f"action={action} attempt={iteration + 1}"
-    )
-
-    # Early-return: 'keep' is a no-op (legacy already in final_openapi via Loader),
-    # 'discard' is handled by the Assembler. In both cases no LLM call is needed.
-    if action in ("keep", "discard"):
-        logger.info(f"Patcher → skipping LLM for action={action} on {op_label}")
-        return {
-            "current_fragment": _empty_fragment(target_op),
-            "op_iteration_count": iteration + 1,
-        }
-
-    rules_bank = state.get("rules_bank") or {}
-    all_rules: List[Dict[str, Any]] = rules_bank.get("rules") or []
-    legacy_openapi = state.get("legacy_openapi")
-    final_openapi = state.get("final_openapi")
-    validation_errors = state.get("validation_errors") or []
-    validator_op_reflection = state.get("validator_op_reflection") or {}
-
-    # ── LLM (lazy default) ────────────────────────────────────────
-    if llm is None:
-        from openapi_generator.config.llm_config import get_llm
-        llm = get_llm()
-
-    # ── Prompt inputs ─────────────────────────────────────────────
-    target_op_summary = (
-        f"path={path}\nmethod={method}\naction={action}\n"
-        f"priority={target_op.get('priority', 'medium')}\n"
-        f"rationale={target_op.get('rationale', '')!r}"
-    )
-    applicable_rules, rule_buckets = _build_rules_block(
-        all_rules, source_rule_ids, declared_incomplete_refs(rules_bank)
-    )
-    logger.info(
-        f"Patcher → rules for {op_label}: {len(rule_buckets['ok'])} validated, "
-        f"{len(rule_buckets['review'])} disputed (kept for review), "
-        f"{len(rule_buckets['drop'])} dropped"
-    )
-    if rule_buckets["drop"]:
-        logger.info(f"Patcher → dropped rule ids {rule_buckets['drop']}")
-    legacy_fragment = _legacy_fragment_for(legacy_openapi, path, method)
-    document_so_far = _document_so_far(final_openapi)
-
-    # ── RAG #1 — 3GPP spec context (optional, degrades to "") ─────
-    rag_context = ""
-    if retriever is None:
-        from openapi_generator.rag.retriever import get_relevant_chunks
-        retriever = get_relevant_chunks
-    from openapi_generator.rag.retriever import excluding
-    # Never this spec's annex (P24) — the operation's search and the servers one.
-    retriever = excluding(retriever, state.get("rag_exclude"))
-    rag_query = _rag_query_for(
-        target_op,
-        [all_rules[i] for i in source_rule_ids if 0 <= i < len(all_rules)],
-    )
-    try:
-        chunks = retriever(rag_query, k=4)
-        if chunks:
-            rag_context = "\n\n---\n\n".join(chunks)
-            logger.info(f"Patcher → 3GPP RAG returned {len(chunks)} chunk(s)")
-    except Exception as e:
-        logger.warning(f"Patcher → 3GPP RAG call failed: {e}")
-
-    # ── RAG #2 — OpenAPI 3.0 reference (optional, degrades to "") ─
-    # Asked by construct name, not in 3GPP vocabulary — see
-    # _openapi_reference_query.
-    openapi_reference = ""
-    reference_query = _openapi_reference_query(all_rules, source_rule_ids)
-    try:
-        from openapi_generator.tools.rag_tools import search_openapi_reference
-        openapi_reference = search_openapi_reference(reference_query)
-        if openapi_reference:
-            logger.info(
-                f"Patcher → OpenAPI reference RAG returned chunks "
-                f"for query={reference_query!r}"
-            )
-    except Exception as e:
-        logger.warning(f"Patcher → OpenAPI reference RAG call failed: {e}")
-
-    correction_task = _build_correction_task(validation_errors, validator_op_reflection)
-    if correction_task:
-        logger.info(
-            f"Patcher → retry: {len([e for e in validation_errors if e.get('error_type') == 'correction'])} "
-            "correction(s) fed back to the LLM"
-        )
-
-    # ── LLM call ──────────────────────────────────────────────────
-    # OpenAI's strict structured-output mode rejects open-ended `Dict[str, Any]`
-    # fields (it requires `additionalProperties: false`). Our fragment must
-    # accept arbitrary path strings under `paths` and arbitrary schema names
-    # under `components.schemas`, so we use function-calling mode instead.
-    structured_llm = llm.with_structured_output(
-        OperationFragment, method="function_calling"
-    )
-    chain = patcher_prompt | structured_llm
-    try:
-        fragment: OperationFragment = invoke_structured(chain, {
-            "target_op_summary": target_op_summary,
-            "applicable_rules": applicable_rules,
-            "legacy_fragment": legacy_fragment or "(no legacy fragment — building from scratch)",
-            "document_so_far": document_so_far,
-            "rule_type_guide": RULE_TYPE_GUIDE,
-            "rag_context": rag_context or "(3GPP RAG unavailable for this run)",
-            "openapi_reference": openapi_reference or "(OpenAPI reference RAG unavailable for this run)",
-            "correction_task": correction_task,
-        }, "Patcher")
-    except Exception as e:
-        logger.error(f"Patcher → LLM call failed: {e}", exc_info=True)
-        return {
-            "current_fragment": _empty_fragment(target_op),
-            "op_iteration_count": iteration + 1,
-        }
-
-    fragment_dict = fragment.model_dump()
-
-    # Force consistency: the LLM might rename path/method — re-anchor.
-    if fragment_dict.get("path") != path:
-        logger.warning(
-            f"Patcher → LLM emitted path={fragment_dict.get('path')!r}, "
-            f"overwriting with target {path!r}"
-        )
-        fragment_dict["path"] = path
-    if fragment_dict.get("method") != method:
-        logger.warning(
-            f"Patcher → LLM emitted method={fragment_dict.get('method')!r}, "
-            f"overwriting with target {method!r}"
-        )
-        fragment_dict["method"] = method
-
-    paths_block = fragment_dict.get("paths") or {}
-    schemas_block = (fragment_dict.get("components") or {}).get("schemas") or {}
-    logger.info(
-        f"Patcher → produced fragment for {op_label}: "
-        f"{len(paths_block)} path block(s), {len(schemas_block)} new schema(s)"
-    )
-    logger.debug(
-        f"Patcher → fragment for {op_label}: schemas {sorted(schemas_block)}; "
-        f"components keys {sorted(fragment_dict.get('components') or {})}"
-    )
-
-    out: Dict[str, Any] = {
-        "current_fragment": fragment_dict,
-        "op_iteration_count": iteration + 1,
-        # Keep what was retrieved to write this operation. The Reflector reviews
-        # it later and needs the same grounding: judged against other passages,
-        # a sound operation can be made to look wrong.
-        "op_context": {
-            **(state.get("op_context") or {}),
-            f"{method} {path}": {
-                "rag_context": rag_context,
-                "openapi_reference": openapi_reference,
-            },
-        },
-    }
-
-    # `servers` belongs to the document, not to any one operation, so it is
-    # settled once — on the first operation that produces paths, which are what
-    # identify the service when a specification defines several. It goes
-    # straight into final_openapi rather than through the fragment, which the
-    # Assembler merges under `paths` and `components`.
-    if final_openapi is not None and not final_openapi.get("servers"):
-        document_paths = sorted(
-            set(final_openapi.get("paths") or {}) | set(paths_block)
-        )
-        if document_paths:
-            spec_text = ""
-            spec_path = state.get("spec_doc_path") or ""
-            if spec_path:
-                try:
-                    # Normative text only, as the Loader reads it. The annex
-                    # holds the finished OpenAPI documents, `servers` block
-                    # included — reading it here would copy the answer.
-                    spec_text = normative_only(
-                        Path(spec_path).read_text(encoding="utf-8")
-                    )
-                except Exception as e:
-                    logger.warning(f"Patcher → could not read the spec for servers: {e}")
-            updated = copy.deepcopy(final_openapi)
-            updated["servers"] = _decide_servers(
-                llm, retriever, spec_text, document_paths,
-                state.get("spec_collection", ""),
-            )
-            out["final_openapi"] = updated
-
-    return out
+    return _build_piece(state, llm, retriever)

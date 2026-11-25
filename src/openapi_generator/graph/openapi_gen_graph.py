@@ -1,13 +1,15 @@
 """
 LangGraph definition for the OpenAPI generation pipeline.
 
-Two loops: one builds the document an operation at a time, the other reviews
-and corrects the finished whole.
+Two loops: one builds the document a piece at a time — a schema, an
+operation, a callback, each written by one Patcher call and placed by code at
+its address (PROBLEMS P32) — the other reviews and corrects the finished whole,
+by edits.
 
-    [loader] → [planner] → [patcher] → [assembler] ─── next op ───┐
+    [loader] → [planner] → [patcher] → [assembler] ── next piece ─┐
                               ↑                │                  │
                               └────────────────┴──────────────────┘
-                                               │ every operation merged
+                                               │ every piece merged
                                                ▼
                               ┌───────── [reflector] → [validator] → [finish] → END
                               │              ▲              │

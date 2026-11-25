@@ -1,7 +1,8 @@
 """
 Assembler — deterministic, no LLM.
 
-Runs once per operation, directly after the Patcher: it merges the fragment
+Runs once per piece (an operation, a schema, a callback, ...; PROBLEMS P32),
+directly after the Patcher: it merges the fragment
 just produced into the accumulated document, writes the document out, and
 advances the loop. Review comes afterwards, over the assembled whole, so what
 the Reflector and the Validator read is a real document rather than a fragment.
@@ -15,8 +16,10 @@ Responsibilities per call:
   1. Deep-merge:
        final_openapi['paths']      ← current_fragment['paths']
        final_openapi['components'] ← current_fragment['components']
-     Existing schemas under components.schemas are preserved on name collision
-     (legacy / earlier fragments win) and the conflict is logged.
+     A schema or security scheme piece replaces the definition at its name (it
+     was written on top of it); otherwise existing schemas under
+     components.schemas are preserved on name collision and the conflict is
+     logged.
      An operation planned as 'discard' is removed from the document instead.
      Before merging, the shape check (utils.document_shape) keeps out what sits
      where OpenAPI 3.0 does not allow it, and records it in `shape_errors`.
@@ -52,6 +55,7 @@ import yaml
 
 from openapi_generator.config import get_logger
 from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
+from openapi_generator.utils.pieces import piece_label
 
 logger = get_logger(__name__)
 
@@ -237,7 +241,7 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     plan = state.get("operations_plan") or []
     current_idx = state.get("current_op_idx", 0)
     op = plan[current_idx] if 0 <= current_idx < len(plan) else {}
-    op_key = f"{op.get('method', '?')} {op.get('path', '?')}"
+    op_key = piece_label(op)
 
     # The Assembler now runs directly after the Patcher, so what it merges is
     # the fragment just produced. Review comes later, over the whole document.
@@ -252,7 +256,7 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     frag_components: Dict[str, Any] = {}
     shape_errors: List[Dict[str, Any]] = []
 
-    if op.get("action") == "discard":
+    if op.get("action") == "discard" and (op.get("kind") or "operation") == "operation":
         op_path = op.get("path", "")
         op_method = (op.get("method") or "").lower()
         path_item = (final_openapi.get("paths") or {}).get(op_path)
@@ -274,6 +278,19 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         shape_errors = check_paths_shape(frag_paths) + check_components_shape(frag_components)
         for error in shape_errors:
             logger.warning(f"Assembler → shape error at {error['where']}: {error['problem']}")
+        # A schema or security scheme piece is the whole definition at its
+        # address, written on top of what was there (P32): it replaces it.
+        # Between operations a name collision keeps the first, but here
+        # there is one writer per name.
+        kind = op.get("kind") or "operation"
+        if kind in ("schema", "security"):
+            section = "schemas" if kind == "schema" else "securitySchemes"
+            name = op.get("name", "")
+            if name in (frag_components.get(section) or {}):
+                existing = final_openapi["components"].get(section) or {}
+                if name in existing:
+                    existing.pop(name)
+                    logger.info(f"Assembler → {op_key} replaces the definition that was there")
         if frag_paths:
             _deep_merge(final_openapi["paths"], frag_paths, "paths")
         if frag_components:

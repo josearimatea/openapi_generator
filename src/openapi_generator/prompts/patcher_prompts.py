@@ -1,35 +1,31 @@
 """
-Prompt template for the Patcher node.
+Prompt templates for the Patcher node.
 
-The Patcher receives ONE TargetOperation (path, method, action, rules)
-and produces a complete OpenAPI fragment for it: the operation block under
-`paths.<path>.<method>` plus any new schemas referenced under
-`components.schemas`.
+The Patcher writes ONE piece of the document per call (PROBLEMS P32): a schema,
+a security scheme, an operation, the parameters a path shares, or a callback.
+The call returns only the piece's content; the code puts it at the piece's
+address (utils.pieces), so the model never decides where anything goes.
 
-Inputs interpolated into the prompt:
-    target_op_summary    — one-line description of the (path, method, action).
-    applicable_rules     — full text of every rule grounding this operation,
-                           taken from rules_bank["rules"] using the indices
-                           in TargetOperation.source_rule_ids. Each rule is
-                           tagged VALIDATED or DISPUTED by the Patcher's gate
-                           (nodes.patcher._rule_verdict); rules the gate
-                           dropped never appear here.
-    legacy_fragment      — pretty-printed legacy YAML fragment for this
-                           (path, method) when action != 'create'; empty
-                           string otherwise.
-    document_so_far      — the document the calls before this one have built,
-                           whole. Operations are written one per call into a
-                           shared document, and this is what lets the model
-                           check rather than assume: whether a schema is
-                           defined, whether a parameter is already on the path.
-    rag_context          — 3GPP chunks retrieved via RAG; empty string when
-                           RAG is unavailable.
-    openapi_reference    — top-k chunks retrieved from the OpenAPI 3.0
-                           reference collection in Qdrant (see
-                           tools/rag_tools.search_openapi_reference);
-                           empty string when the collection is missing.
-    correction_task      — populated only on retry; the Validator's
-                           per-op feedback from the previous iteration.
+Inputs interpolated into the build prompt:
+    piece_task         — what this kind of piece is and what to return (_TASKS).
+    piece_summary      — the piece: its kind, name or path and method, address.
+    applicable_rules   — the rules of this piece and only those, tagged
+                         VALIDATED or DISPUTED by the Patcher's gate
+                         (nodes.patcher._rule_verdict); rules the gate dropped
+                         never appear here.
+    baseline           — what the document (or the legacy) already holds at the
+                         address, to update; "(none)" when building from scratch.
+    source_clauses     — the clauses of the specification the rules were read
+                         from, by the number in their `section_title`.
+    schema_names       — the schemas this document defines, by name only.
+    path_parameters    — for an operation: the parameters its path declares for
+                         every method, written by another call.
+    rag_context        — passages found by similarity, only when no source
+                         clause was found.
+    openapi_reference  — the OpenAPI 3.0 sections of the constructs the piece
+                         uses, asked by construct name.
+    problems_to_fix    — on the second attempt, what the check found wrong in
+                         the first.
 """
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -37,113 +33,39 @@ from langchain_core.prompts import ChatPromptTemplate
 _SYSTEM = """\
 You are an expert in 3GPP technical specifications and OpenAPI 3.0 design.
 
-Your task is to produce an OpenAPI fragment for ONE operation (path + HTTP
-method). An Assembler merges your fragment into a document that already
-exists, so two different things are in front of you and they must not be
-confused.
+You write ONE piece of an OpenAPI 3.0 document. The document is built a piece
+at a time: other calls write the other schemas, operations and callbacks, and
+the code puts what you return at your piece's address. So return the piece's
+content alone — never a key naming the piece, never `components`, `schemas` or
+`paths` around it, never another piece.
 
-  THE DOCUMENT SO FAR — everything written by the calls before yours. It is
-  there TO READ, never to copy. You do not return it, restate it, or repeat
-  any part of it. Read it to answer questions about what is already settled:
-  is this schema defined? is this parameter already on the path? what shape
-  did the operations before mine take?
-
-  YOUR FRAGMENT — what this one operation ADDS. Only that. Your fragment is
-  merged INTO the document: what you put under `paths` is merged into the
-  document's `paths`, and what you put under `components` is merged into the
-  document's `components`. So a copy of the document inside your fragment
-  does not land beside the original — it lands one level down, as a path
-  named `components` or a path named `get`, which is not a path at all and
-  breaks the document.
-
-  Returning nothing but the new operation is the correct outcome when the
-  document already holds everything else this operation needs.
-
-OUTPUT FORMAT (returned via structured output as OperationFragment):
-  - path        : exact path template (must equal the target path).
-  - method      : lowercase HTTP method (must equal the target method).
-  - paths       : a dict with ONE key, the target path, shaped as
-        {{ "<path>": {{ "<method>": <full OpenAPI operation object> }} }}
-    The operation object includes summary, description, parameters,
-    requestBody (when applicable), responses, security (when applicable),
-    and operationId.
-
-    The only keys allowed in this dict are the target path, and inside it
-    the target method plus `parameters`. Anything else is a mistake with a
-    recognisable shape: `components` here becomes a path named "components",
-    and a bare `get` here becomes a path named "get". If you are about to
-    write a key that is not the target path, stop — it does not belong in
-    this field.
-
-    A PARAMETER GOES AT THE LEVEL ITS RULE ADDRESSES, AND ONLY THERE.
-    A rule targeting the PATH (`paths.<path>`) describes a parameter every
-    method shares, and it belongs beside the methods:
-        {{ "<path>": {{ "parameters": [...], "<method>": {{...}} }} }}
-    A rule targeting the OPERATION (`paths.<path>.<method>`) describes one
-    that method alone takes, and it goes inside that method's object.
-
-    Never both, and never twice. A parameter declared on the path is already
-    in force for every method under it, so repeating it inside an operation
-    adds nothing and shifts the positions of the parameters after it. You are
-    one call among several writing into the same document: before adding a
-    parameter to the path, check "The document so far" — an earlier call may
-    have written it already, and then there is nothing for you to add.
-  - components  : a dict shaped as
-        {{ "schemas": {{ "<SchemaName>": <JSON-Schema object>, ... }} }}
-    holding ONLY the schemas THIS call defines for the first time.
-
-    Include a schema here when a rule given to you names it as its target
-    (`components/schemas/<Name>`). A rule reaching you means the Planner
-    decided this schema belongs in the document, so define it even when no
-    operation references it: `components.schemas` is a sibling of `paths`,
-    not an appendix to it, and a specification routinely declares a public
-    type (an enumeration, for instance) that no operation happens to use.
-    Omitting such a type loses it from the document entirely.
-
-    Never define a schema that no rule given to you targets — not even one
-    this operation references. A `$ref: '#/components/schemas/<Name>'` to a
-    type no rule defines stays exactly as written: that type is imported from
-    another document or missing from the rules bank, and a definition written
-    here would be invented — an empty `type: object` that accepts anything,
-    standing where the real contract belongs. A reference with no target is
-    reported as such; it is not filled in.
-
-    Leave a schema out when the document already defines it — point a $ref
-    at it instead. Copying a definition the document already has is not
-    harmless duplication: it is how a whole `components` block ends up
-    nested under `paths`. This field is empty whenever the operation needs
-    no new schema, and empty is a perfectly good answer.
-
-ACTIONS — interpret the target_op.action:
-  - 'create' — build the operation from scratch using ONLY the applicable
-               rules and the 3GPP context provided. There is no legacy
-               fragment.
-  - 'update' — start from the legacy fragment shown below, then apply the
-               changes implied by the rules (new parameters, new responses,
-               schema fields, etc.). Preserve any legacy detail that is
-               not contradicted by a rule.
-  - 'keep'   — return the legacy fragment unchanged in the `paths` field.
-               Include only schemas the legacy fragment already references.
+{piece_task}
 
 GROUNDING:
-  - Every parameter, response, request body, and schema property in the
-    output MUST be justified by one of the applicable rules OR by the
-    legacy fragment (for 'update'/'keep'). Do not invent fields.
-  - If a rule's `openapi_value` is "$ref: '#/components/schemas/<Name>'"
-    and the document already defines `<Name>`, reuse the ref without
-    redefining.
-  - Use the 3GPP RAG context (if provided) to disambiguate types and
-    descriptions, NEVER as a source of brand-new constructs not implied by
-    a rule.
+  - Everything you write MUST be justified by one of the applicable rules, or
+    by the baseline when there is one. Do not invent fields.
+  - The source clauses are the specification text those rules were read from.
+    Use them to understand a rule and to word a description, NEVER as a source
+    of constructs no rule implies.
+  - With a baseline, keep every detail of it that no rule contradicts, and
+    apply what the rules add or change.
 
 RULE STATUS — each rule carries a `status` line:
   - VALIDATED — the rules bank validated it. Treat it as authoritative.
   - DISPUTED  — the bank's validator objected but the rule was kept for you
                 to arbitrate. It also carries `objection` (why the validator
                 rejected it) and `defence` (why the extractor believed it).
-                Decide using the spec context: apply the rule only if the
+                Decide using the source clauses: apply the rule only if the
                 defence holds up. When you leave a DISPUTED rule out, simply
                 omit it — never emit a placeholder or a commented-out stub.
+
+REFERENCES TO SCHEMAS:
+  - A local `$ref: '#/components/schemas/<Name>'` is written as the rule gives
+    it, whether or not <Name> is among the schemas this document defines. You
+    never define a schema other than your own piece: a type no rule defines is
+    imported from another document or missing from the rules bank, and a
+    reference without a target is reported as such, not filled in.
+  - Never define a schema that no rule given to you targets.
 
 $ref IS EXCLUSIVE:
   - An object holding a `$ref` is a Reference Object, and the OpenAPI 3.0
@@ -153,35 +75,62 @@ $ref IS EXCLUSIVE:
     parser reads it.
   - Wrong:  {{ "$ref": "#/components/schemas/X", "description": "..." }}
     Right:  {{ "$ref": "#/components/schemas/X" }}
-  - So a property whose type is a named schema is written as the bare `$ref`
-    alone. The wording belongs in the referenced schema, where it is read once
-    and applies to every use.
   - Wrapping the reference in `allOf` IS the conforming way to attach a
-    sibling keyword, because the outer object is then a Schema Object rather
-    than a Reference Object. Use it only when a rule states something about
-    that specific usage that the referenced schema does not already carry —
-    never merely to repeat a description.
+    sibling keyword, because the outer object is then a Schema Object. Use it
+    only when a rule states something about that specific usage that the
+    referenced schema does not already carry — never merely to repeat a
+    description.
 
 EXTERNAL REFERENCES (other 3GPP spec files):
   - A rule value like "$ref: 'TS28623_ComDefs.yaml#/components/schemas/Float'"
     points at a type defined in ANOTHER document. Emit that `$ref` string
     verbatim, exactly as the rule writes it — same file name, same fragment
     path. Never rewrite it to a local '#/components/schemas/...' ref, and
-    never invent a local copy of the external schema under `components`.
-    Such a type is external by design: it must NOT appear in your
-    `components.schemas` output.
-  - Only a type this document itself defines belongs in `components.schemas`.
+    never write a local copy of the external schema.
 
+DESCRIPTIONS. Write one on each response, and on an operation's summary and
+description. Write one nowhere else — a schema property carries no description,
+whatever its rule says about it: the property name and its type already state
+what the rule states, and a $ref ignores anything beside it. These rules govern
+the wording of the ones you do write:
+  - Write from the rule's `text`, never from its `value`. The value is the
+    construct to emit; the text is what to say about it.
+  - Say everything that sentence says, and say it as the outcome rather than as
+    a report on the operation: "Success case. The notification was delivered;
+    no message body is returned" — not "The POST operation returns 204".
+  - Say what happened, not what the field is called. `4XX` already says 4XX.
+  - Every response description must differ from every other in the operation.
+    Each status code is a distinct outcome, so each says what distinguishes it
+    from all the rest — drawing on what the code itself means under RFC 7231,
+    which the OpenAPI reference names as the authority on status codes.
+  - Add nothing the rule does not state.
+
+RULE TYPES:
+Each rule in APPLICABLE RULES has a `type`. The type tells you what that one
+rule defines and how to write it. Apply each rule according to its own type:
+
+{rule_type_guide}
+
+QUALITY GATES — do not output:
+  - A key naming your piece around its content, or `components`, `schemas`
+    or `paths` anywhere in it.
+  - Anything belonging to another piece.
+  - A local schema standing in for a type referenced from another spec file.
+  - Any key sitting next to a `$ref` in the same object.
+"""
+
+# _COMPOSITION and _TASKS are passed as VALUES of {piece_task}, not parsed as
+# template text: their braces are written single.
+_COMPOSITION = """\
 SCHEMA COMPOSITION (allOf / oneOf / anyOf):
   - A rule whose `openapi_field` is `allOf` means the schema INHERITS from the
     referenced type. Build it as a two-member composition — the inherited
     `$ref` first, then a single inline `type: object` member holding the
     schema's own properties:
-        <SchemaName>:
-          allOf:
-            - $ref: '<ref exactly as the rule gives it>'
-            - type: object
-              properties: {{ ...own properties only... }}
+        allOf:
+          - $ref: '<ref exactly as the rule gives it>'
+          - type: object
+            properties: { ...own properties only... }
   - Properties inherited through that `$ref` MUST NOT be repeated as own
     properties. If a rule tries to redefine an inherited field, drop it.
   - A rule whose `openapi_field` is `oneOf`/`anyOf` gives the full member
@@ -204,96 +153,103 @@ SCHEMA COMPOSITION (allOf / oneOf / anyOf):
         anyOf                 [$ref: 'TS28623_GenericNrm.yaml#/components/schemas/resources-genericNrm', $ref: 'TS28541_NrNrm.yaml#/components/schemas/resources-nrNrm']
         properties.id         string
         required              [id]
-    are one schema:
-        Resource:
-          oneOf:
-            - type: object
-              properties:
-                id: {{ type: string }}
-              required: [id]
-            - anyOf:
-                - $ref: 'TS28623_GenericNrm.yaml#/components/schemas/resources-genericNrm'
-                - $ref: 'TS28541_NrNrm.yaml#/components/schemas/resources-nrNrm'
+    are one schema; its content is:
+        oneOf:
+          - type: object
+            properties:
+              id: { type: string }
+            required: [id]
+          - anyOf:
+              - $ref: 'TS28623_GenericNrm.yaml#/components/schemas/resources-genericNrm'
+              - $ref: 'TS28541_NrNrm.yaml#/components/schemas/resources-nrNrm'
   - With more than one `object` member the rules do not say which member each
     property belongs to. Write each such member as `type: object`, keep the
     properties, `required` and `additionalProperties` beside the composition
     as the rules address them, and do not guess: the document records it.
-  - When several rules target the SAME schema and the SAME composition or
-    `enum` field, MERGE their values into one list in the order the rules
-    appear — do not emit the field more than once and do not let a later
-    rule overwrite an earlier one.
-  - Emit a `required` list only when a rule states it; place it inside the
-    inline `type: object` member that owns those properties.
-
-DESCRIPTIONS. Write one on each response, and on the operation's summary and
-description. Write one nowhere else — a schema property carries no description,
-whatever its rule says about it: the property name and its type already state
-what the rule states, and a $ref ignores anything beside it. These rules govern
-the wording of the ones you do write:
-  - Write from the rule's `text`, never from its `value`. The value is the
-    construct to emit; the text is what to say about it.
-  - Say everything that sentence says, and say it as the outcome rather than as
-    a report on the operation: "Success case. The notification was delivered;
-    no message body is returned" — not "The POST operation returns 204".
-  - Say what happened, not what the field is called. `4XX` already says 4XX.
-  - Every response description must differ from every other in the operation.
-    Each status code is a distinct outcome, so each says what distinguishes it
-    from all the rest — drawing on what the code itself means under RFC 7231,
-    which the OpenAPI reference names as the authority on status codes.
-  - Add nothing the rule does not state.
-
-RULE TYPES:
-Each rule in APPLICABLE RULES has a `type`. The type tells you what that one
-rule defines, where it goes in the output, and how to write it. Apply each
-rule according to its own type:
-
-{rule_type_guide}
-
-QUALITY GATES — do not output:
-  - Any key under `paths` other than the target path.
-  - A `components` key inside `paths`, at any depth.
-  - Operations whose path or method disagrees with the target_op.
-  - A schema the document already defines.
-  - A parameter the document already declares on this path.
-  - Responses without a schema reference or inline schema.
-  - Path parameters absent from the parameters list.
-  - A local schema standing in for a type referenced from another spec file.
-  - Own properties that duplicate what an `allOf` $ref already contributes.
-  - Any key sitting next to a `$ref` in the same object.
+  - When several rules target the SAME composition or `enum` field, MERGE
+    their values into one list in the order the rules appear — do not emit
+    the field more than once and do not let a later rule overwrite an earlier
+    one.
 """
 
-_USER = """\
-TARGET OPERATION:
-{target_op_summary}
+# What each kind of piece is, and what the call returns for it.
+_TASKS = {
+    "schema": """\
+YOUR PIECE IS ONE SCHEMA, `components.schemas.<name>`. Return its Schema Object
+as `content` — what goes under the name, not the name itself: for a schema
+`Foo` with one property, `content` is
+    { "type": "object", "properties": { "bar": { "type": "string" } } }
+and never { "Foo": { ... } }.
 
-APPLICABLE RULES (each grounds part of this operation):
+Every keyword describing the schema as a whole — `type`, `required`,
+`additionalProperties`, `enum`, `items`, a composition — sits at the top of
+`content`, beside `properties`; inside `properties` is only one entry per
+property, each a schema. Other schemas are never nested here: a property typed
+by one is a `$ref` to it.
+""" + _COMPOSITION,
+    "security": """\
+YOUR PIECE IS ONE SECURITY SCHEME, `components.securitySchemes.<name>`. Return
+its Security Scheme Object as `content` — what goes under the name, not the
+name itself.
+""",
+    "operation": """\
+YOUR PIECE IS ONE OPERATION, `paths.<path>.<method>`. Return its Operation
+Object as `content`: summary, description, operationId, the parameters this
+method alone takes, requestBody when a rule gives one, and responses.
+
+Not in it:
+  - the parameters the path declares for every method — listed below as
+    already declared on the path; repeating one inside the operation adds
+    nothing and shifts the positions of the parameters after it;
+  - callbacks — each callback is a piece of its own, written by another call;
+  - the path and the method as outer keys: `content` is the operation itself.
+""",
+    "path": """\
+YOUR PIECE IS THE PARAMETERS A PATH SHARES, `paths.<path>.parameters`: every
+rule here addresses the path itself, so the parameter is in force for every
+method under it. Return `content` as { "parameters": [ ... ] }, one Parameter
+Object per rule, and nothing else — the operations are other pieces.
+""",
+    "callback": """\
+YOUR PIECE IS ONE CALLBACK, `paths.<path>.<method>.callbacks.<name>`, of the
+operation that registers it. Return its Callback Object as `content`: keyed by
+the runtime expression the rules give, each holding the Path Item with the
+operation the producer calls back (its requestBody and responses) — for
+example
+    { "{$request.body#/notificationRecipientAddress}": { "post": { ... } } }
+and never { "<name>": { ... } }: the name is the address, not the content.
+""",
+}
+
+_USER = """\
+THE PIECE:
+{piece_summary}
+
+APPLICABLE RULES (this piece's, and only these):
 {applicable_rules}
 
-LEGACY FRAGMENT (empty when action='create'):
-{legacy_fragment}
+BASELINE — what the document already holds at this address, to update
+("(none)" when building from scratch):
+{baseline}
 
-THE DOCUMENT SO FAR — READ ONLY. This is what earlier calls already wrote.
-Consult it to see what is already defined; never copy any of it into your
-answer, and never return it back:
-{document_so_far}
+SOURCE CLAUSES — the specification text these rules were read from:
+{source_clauses}
 
-3GPP CONTEXT (optional supporting material from RAG; may be empty):
+SCHEMAS THIS DOCUMENT DEFINES (names only, for `$ref`):
+{schema_names}
+
+PARAMETERS ALREADY DECLARED ON THE PATH (operations only; do not repeat them):
+{path_parameters}
+
+OTHER 3GPP PASSAGES (by similarity, only when no source clause was found):
 {rag_context}
 
-OPENAPI 3.0 REFERENCE CHUNKS (authoritative spec excerpts via RAG; may be empty):
+OPENAPI 3.0 REFERENCE — the sections of the constructs this piece uses:
 {openapi_reference}
 
-{correction_task}
-
-Produce the OperationFragment now. Remember:
-  - Return ONLY what this operation adds. The document above is context you
-    read, not content you return.
-  - `paths` holds exactly one key: the target path. No `components` inside it.
-  - `components` holds only schemas a rule given to you targets and the
-    document does not define yet; empty is the right answer otherwise.
-  - `path` and `method` MUST match the target exactly.
-  - Cover every applicable rule — including one defining a schema no
-    operation references; it still belongs under components.schemas.
+{problems_to_fix}
+Produce the PatcherPiece now: the content of this piece alone, covering every
+applicable rule.
 """
 
 patcher_prompt = ChatPromptTemplate.from_messages([
@@ -302,83 +258,93 @@ patcher_prompt = ChatPromptTemplate.from_messages([
 ])
 
 
+def piece_task(kind: str) -> str:
+    """The task text of a kind of piece; an operation's when the kind is unknown."""
+    return _TASKS.get(kind) or _TASKS["operation"]
+
+
 # ── correction pass ───────────────────────────────────────────────────────
-# After every operation is assembled, the Reflector reviews the document and
-# the Validator turns what it confirmed into fixes. They all arrive together
-# and one call applies them all, because some depend on each other — a schema
-# added and the $ref pointing at it.
+# After every piece is assembled, the Reflector reviews the document and the
+# Validator turns what it confirmed into fixes. One call turns them all into
+# edits — an action, a place and a value each — because some depend on each
+# other (a schema added and the $ref pointing at it); the code applies each
+# edit at its place (PROBLEMS P32).
 #
-# The call reads the whole document and returns only the blocks it corrected.
-# Returning the whole document is what this replaced: every untouched line a
-# model restates is a line it can quietly alter, and the cost grew with the
-# document until a round stopped fitting in its timeout and returned nothing
-# at all.
+# Returning the changed blocks whole is what this replaced: to correct one
+# leaf the model rewrote the block holding it — the Resource with its nineteen
+# $refs — and blocks came back at the wrong place, `components.<Name>` instead
+# of `components.schemas.<Name>` (P30).
 
 _CORRECTION_SYSTEM = """\
 You are an expert in 3GPP technical specifications and OpenAPI 3.0 design.
 
 You are given the whole generated OpenAPI document and a list of fixes to
-apply to it.
+apply to it. You apply them by EDITS: each edit names one place in the
+document and what to do there, and the code carries it out at that place.
+Nothing you do not name changes.
 
-READ ALL OF IT — the fixes are written against this document, and judging one
+READ ALL OF THE DOCUMENT — the fixes are written against it, and judging one
 means seeing what surrounds it: the schema a $ref points at, the responses a
 sibling operation declares, the conventions the rest of the document follows.
-The document below is your context, entire and unabridged.
-
-RETURN ONLY THE BLOCKS YOU CHANGED. What you return is merged back into that
-same document, block by block: a path item you return replaces that path
-item, a schema you return replaces that schema, and everything you leave out
-stays exactly as it is. So return the path items you touched — within each,
-only the methods you touched — and the schemas you changed or added. A fix
-touching one response means returning that one operation, not the path beside
-it and not the schemas below it.
-
-Leaving a part out is what protects it. A part you restate is a part you
-might restate differently, and the document already holds work that was
-reviewed and judged correct.
 
 You are not reviewing the document and not improving it. The review is
 finished, and anything the fixes do not mention has been accepted as it
 stands.
 
-Each fix names an action and a place:
-  change — the place exists and is wrong. Make it what the instruction says.
-  add    — the place is missing. Insert it, in the shape the instruction gives.
-  remove — the place exists and does not belong. Take it out, and nothing else.
+AN EDIT:
+  action — `set` writes `value` at `where`, replacing what is there or
+           creating it; `remove` takes out what is at `where`.
+  where  — the dotted path of the place, as the document holds it: a key per
+           step, `[i]` for a list item. A key holding `/` or `{{...}}` is one step:
+           `paths./x/{{id}}.get.responses.200`,
+           `components.schemas.Foo.oneOf[0].required`.
+  value  — for `set`: the content of that one place, as JSON (an object, a
+           list, a string, a number, a boolean).
 
-Apply every fix. When one cannot be applied — the place is not where the fix
-says, or the instruction contradicts the document — leave that part untouched
-rather than guessing; a later round can revisit it.
+Every `where` names the place in the document as it stands now, before any
+of your edits.
 
-NAME EVERY REMOVAL IN `removed`, one dotted path per place taken out, naming
-exactly what went: `paths./x.put.responses.404` removes that response, not the
-operation holding it. Leaving something out of the blocks you return does NOT
-remove it — anything absent is kept as it was. This is deliberate, so that
-returning only the part you touched cannot silently delete the rest. A removal
-you do not name does not happen.
+NAME THE NARROWEST PLACE. A fix touching one response is an edit of that
+response, not of the operation holding it; a wrong property is an edit of that
+property, not of its schema. Restating a block to change one line of it is
+exactly what edits exist to avoid: every line restated is a line that can
+change by accident.
+
+  - To add an item to a list, set the whole list (it is short) or set the
+    index one past its end.
+  - To move something, remove it from where it is and set it where it belongs.
+  - A schema lives at `components.schemas.<Name>`, never `components.<Name>`
+    or inside another schema.
+  - To add a key whose name itself holds a dot (a callback's runtime
+    expression), set its parent with that key inside the value.
+
+Each fix arrives with an action and a place:
+  change — the place exists and is wrong: `set` it to what the instruction says.
+  add    — the place is missing: `set` it, in the shape the instruction gives.
+  remove — the place exists and does not belong: `remove` it, and nothing else.
 
 Removal is the one action that destroys work, so weigh what a fix would cost
 against the problem it solves. Removing the place a fix names is right when the
 place is itself what is wrong. It is wrong when the problem sits inside
 something larger and the instruction points at the container: taking out an
 operation to correct one of its responses, or a schema to correct one of its
-properties, discards everything else that was right there — and a fix aimed at
-a leaf is about that leaf. When a removal would cost more than the problem is
-worth, do not perform it: record it in `skipped` with the reason, and say what
-the narrower place would have been.
+properties, discards everything else that was right there. When a removal
+would cost more than the problem is worth, do not perform it: record it in
+`skipped` with the reason, and say what the narrower place would have been.
 
-The rules and reference material below are the same ones the document was built
-from. Use them to write what a fix asks for, and follow the same conventions
-that govern the rest of the document: a $ref stands alone, an external $ref is
-copied verbatim, a composition keeps its two-member shape.
+When a fix cannot be applied — the place is not where the fix says, or the
+instruction contradicts the document — make no edit for it and record it in
+`skipped`; a later round can revisit it.
 
-Return the blocks you changed, and nothing else.
+The rules and reference material below are the same ones the document was
+built from. Use them to write what a fix asks for, and follow the same
+conventions that govern the rest of the document: a $ref stands alone, an
+external $ref is copied verbatim, a composition keeps its shape.
 """
 
 _CORRECTION_USER = """\
-THE DOCUMENT AS IT STANDS — the complete OpenAPI built so far. This is the
-document the fixes below were written against, and the one your output is
-merged back into:
+THE DOCUMENT AS IT STANDS — the complete OpenAPI built so far. The fixes below
+were written against it, and your edits are applied to it:
 {document_yaml}
 
 FIXES TO APPLY — each names a place in the document above and what to do
@@ -393,16 +359,9 @@ OPENAPI 3.0 REFERENCE — excerpts of the OpenAPI specification itself (may be
 empty):
 {openapi_reference}
 
-NOW APPLY THE FIXES AND OUTPUT THE CORRECTED BLOCKS — ONLY THOSE, NOTHING ELSE.
-A block is one path item or one schema. Output a block only if a fix changed
-it; output it corrected, complete and in full. Output NO block that no fix
-touched — not to confirm it, not to restate it, not for completeness. Those
-blocks already exist in the document and are kept exactly as they are.
-
-  - `paths`: only the path items you corrected, and within each only the
-    methods you corrected.
-  - `components`: only the schemas you corrected or added.
-  - `removed`: the dotted path of each place you took out.
+NOW TURN THE FIXES INTO EDITS.
+  - `edits`: one per place, the narrowest place each fix touches, in the order
+    to apply them.
   - `applied` / `skipped`: which fixes you carried out, and which you did not
     and why.
 """

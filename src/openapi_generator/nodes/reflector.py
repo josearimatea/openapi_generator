@@ -217,7 +217,7 @@ def _format_rules(
     plan: List[Dict[str, Any]],
     gaps: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> str:
-    """The rules behind the document, grouped by the operation that received them.
+    """The rules behind the document, grouped by the piece that received them.
 
     Rendered the way the Patcher renders them, `rule_text` included. Judging
     whether the document says what a rule meant takes the rule's own sentence:
@@ -226,10 +226,11 @@ def _format_rules(
     """
     if not plan:
         return "(no plan available)"
+    from openapi_generator.utils.pieces import piece_label
+
     lines: List[str] = []
     for op in plan:
-        label = f"{(op.get('method') or '?').upper()} {op.get('path') or '?'}"
-        lines.append(f"  {label}")
+        lines.append(f"  {piece_label(op)}")
         rule_ids = [rid for rid in (op.get("source_rule_ids") or []) if 0 <= rid < len(rules)]
         block, _ = _build_rules_block(rules, rule_ids, gaps)
         lines.extend(f"  {line}" for line in block.splitlines())
@@ -278,6 +279,31 @@ def document_rag_context(
         logger.warning(f"Reflector → OpenAPI reference RAG failed: {e}")
 
     return spec_context, reference
+
+
+def _operation_rule_ids(
+    plan: List[Dict[str, Any]], op: Dict[str, Any], document: Dict[str, Any], count: int
+) -> List[int]:
+    """The rules behind an operation's part of the document.
+
+    Each piece of the plan carries its own rules (P32), and the part reviewed
+    for an operation also holds the parameters its path shares, its callbacks
+    and the schemas it reaches: their pieces' rules come along, so each part
+    is judged against the rules that made it.
+    """
+    path, method = op.get("path") or "", (op.get("method") or "").lower()
+    reached = set(_schemas_reached_by(document, path, method))
+    ids: List[int] = []
+    for item in plan:
+        kind = item.get("kind") or "operation"
+        if (item is op
+                or (kind == "path" and item.get("path") == path)
+                or (kind == "callback" and item.get("path") == path
+                    and (item.get("method") or "").lower() == method)
+                or (kind == "schema" and item.get("name") in reached)):
+            ids += [rid for rid in (item.get("source_rule_ids") or [])
+                    if 0 <= rid < count and rid not in ids]
+    return ids
 
 
 def _schemas_reached_by(document: Dict[str, Any], path: str, method: str) -> List[str]:
@@ -673,13 +699,13 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     reviewed_ops: List[Tuple[str, str]] = []
     for op in plan:
         path, method = op.get("path") or "", (op.get("method") or "").lower()
-        if not path or not method:
+        if (op.get("kind") or "operation") != "operation" or not path or not method:
             continue
         part = _slice_for(document, path, method)
         covered.update(_schemas_reached_by(document, path, method))
         reviewed_ops.append((path, method))
 
-        rule_ids = [rid for rid in (op.get("source_rule_ids") or []) if 0 <= rid < len(rules)]
+        rule_ids = _operation_rule_ids(plan, op, document, len(rules))
         op_rules, _ = _build_rules_block(rules, rule_ids, gaps)
         # The context the Patcher retrieved to write this operation; judging it
         # against anything else invites disagreement over nothing.

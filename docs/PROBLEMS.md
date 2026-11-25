@@ -21,7 +21,9 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-24, noite (primeira execução com o banco de 18/nov: P30
+Última atualização: 2026-11-25 (P32 feito: uma peça por chamada, o código põe cada uma
+no endereço, contexto por peça, correção por edição; a Phase C saiu; ainda não rodado).
+Antes: 2026-11-24, noite (primeira execução com o banco de 18/nov: P30
 os defeitos e os consertos A–F, P31 o contexto que os modelos recebem, P32 a proposta de
 uma peça por chamada; plano em [PLANO.md](PLANO.md)).
 Antes: 2026-11-24 (rulesbank de 17–18/nov: P26 desfeito, banco de
@@ -1171,9 +1173,11 @@ todos os schemas ligados a ela pela Phase C (GET 49, PUT 70, PATCH 54, DELETE 15
 entregas para 118 regras; o mesmo schema a 3 ou 4 chamadas), e o documento inteiro como
 "document so far".
 
-### P32 — Proposta: uma peça por chamada, e o código monta o documento
+### P32 — Uma peça por chamada, e o código monta o documento
 
-**Estado:** proposta (24/nov), a decidir a ordem com o usuário.
+**Estado:** feito (25/nov), depois dos consertos B–F, como combinado. Testes passam (119);
+ainda não rodado numa execução real. O que foi feito está em "O que foi feito", no fim
+desta entrada.
 
 **Por que.** Hoje o Planner pendura cada schema nas operações que o usam (o conserto do P1,
 19/set), e cada chamada do Patcher escreve uma operação e os schemas novos dela numa resposta
@@ -1230,6 +1234,64 @@ aceitar `-` e `.` (P31).
 - **mudança de desenho** no Planner, no Patcher e no grafo. Precisa ser medida contra a
   execução de 24/nov (59% de contrato na conferência rápida), porque o P1 mostrou que mexer na
   distribuição das regras pode derrubar o resultado.
+
+**O que foi feito (25/nov):**
+
+- **O plano é de peças** (`TargetOperation.kind`: `schema`, `security`, `operation`, `path`,
+  `callback`, com `name`), na ordem schemas, esquemas de segurança, operações, parâmetros do
+  path, callbacks. O Planner continua com o Pass 1 (legado) e a Phase A (operação nova ou
+  anexada); o resto sai do endereço da regra, por código. Cada regra fica numa peça só. A
+  Phase C (`pass2_schema_prompt`, `PlannerSchemaAttachment`) saiu, e o esquema de segurança
+  deixou de ir para todas as operações.
+- **Callbacks:** a chave do grupo passa a ser `callback:<path>:<método>:<nome>`, tirada do
+  `openapi_object` (`...put.callbacks.notifyEvent.post.requestBody` → o callback
+  `notifyEvent` do PUT). Sem o método que registra, o callback vai para cada operação do
+  path, como antes. Um callback sem operação no plano vira lacuna em `unplaced-rules`.
+- **O padrão de nome** aceita `-` e `.` (`[^/\s]+`), no Planner e no `composition_check`
+  (P31).
+- **O Patcher escreve uma peça por chamada** e devolve só o conteúdo (`PatcherPiece`);
+  `utils/pieces.py` põe o conteúdo no endereço. O que não cabe ali é posto de lado e vai à
+  revisão com o conteúdo: callbacks escritos dentro da operação, e qualquer coisa além de
+  `parameters` na peça de parâmetros do path.
+- **Contexto por peça:** as regras da peça; as cláusulas de origem, pelo número da cláusula
+  no `section_title` das regras casado com o título das seções do Loader (até 12 mil
+  caracteres por cláusula e 30 mil no total). **Nunca pelo `section_id`:** cada repositório
+  numera as seções que lê na própria sequência, e na 28.532 a do banco está 2 atrás da do
+  Loader (a regra do `Resource` tem `section_id` 202, que aqui é a 12.1.1.4.1a.3
+  `CorrelatedNotification`). As 126 regras do banco de 18/nov acham a própria cláusula pelo
+  número (teste);
+  os nomes dos schemas do documento; para uma operação, os parâmetros que o path declara;
+  a referência OpenAPI pelo construto da peça (*Schema Object*, *Callback Object*, …), com
+  4 trechos em vez de 10; a base, quando já há conteúdo no endereço. A busca por similaridade
+  só entra quando nenhuma cláusula é encontrada, filtrada sem o anexo. O "document so far"
+  saiu do prompt. No Planner, a referência OpenAPI também passou a ser pedida pelo
+  construto (*Paths/Path Item/Operation Object*), uma vez só.
+- **Conferência por peça:** shape check e a estrutura OpenAPI 3.0 da peça (sem os `$ref`
+  locais, que outras peças definem). A peça errada é escrita de novo uma vez, com o que
+  estava errado e a resposta anterior.
+- **Correção por edição** (`PatcherCorrectionEdits`: `set` ou `remove`, `where`, `value`),
+  aplicada pelo código: os `set` na ordem, depois as remoções, do maior índice ao menor.
+  Um `set` cria o que falta abaixo do lugar mais fundo que existe. Uma lista só cresce no
+  fim, e um passo que é meia chave com ponto (chave aberta) é recusado. Depois das edições,
+  o shape check roda no documento.
+- **O Assembler:** uma peça de schema substitui o que estava no nome, porque foi escrita
+  sobre aquilo. Entre operações, continua valendo o primeiro.
+- **A revisão:** o Reflector revisa cada operação com as regras dela, dos parâmetros do
+  path, dos callbacks dela e dos schemas que ela alcança, para que cada parte seja julgada
+  pelas regras que a fizeram.
+
+**Na ProvMnS com o banco de 18/nov** (só o plano e os prompts, sem LLM): 26 peças (16
+schemas, 4 operações, 1 de parâmetros do path, 5 callbacks do PUT), nenhuma lacuna, cada
+uma das 118 regras numa peça (8 ficaram de fora pela escolha de respostas de erro). O
+prompt do PUT tem 6 regras e 3 cláusulas (12.1.1.1.1, 12.1.1.1.2, 12.1.1.3.2.1.3.1), cerca de
+21 mil caracteres no total, contra 70 regras, o documento inteiro e 16 a 20 mil caracteres
+só de referência em 24/nov; o maior prompt das 26 peças tem 29 mil (sem contar a
+referência OpenAPI, que no teste veio vazia). O `Resource` vem com as 8 regras dele e a
+cláusula 12.1.1.4.1a.1.
+
+**A medir:** gerar de novo e comparar com 24/nov (59% de contrato, 4 schemas faltando, laço
+sem convergir). A família de `Notify*` agora é escrita em chamadas separadas; se a forma
+divergir, aparece na revisão.
 
 ---
 

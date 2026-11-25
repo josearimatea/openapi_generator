@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from openapi_generator.prompts.patcher_prompts import _SYSTEM as PATCHER_SYSTEM
-from openapi_generator.prompts.patcher_prompts import patcher_prompt
+from openapi_generator.prompts.patcher_prompts import patcher_prompt, piece_task
 from openapi_generator.utils.composition_check import composition_check, split_members
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,8 +72,10 @@ def test_a_composition_of_types_alone_has_nothing_to_place():
 
 
 def test_the_patcher_is_taught_the_form():
-    assert "belong INSIDE its `object` member" in PATCHER_SYSTEM
-    assert "Resource:" in PATCHER_SYSTEM
+    task = piece_task("schema")
+    assert "belong INSIDE its `object` member" in task
+    assert "the rules of TS 28.532's Resource" in task
+    assert "belong INSIDE" not in piece_task("operation")   # only a schema piece needs it
     # The example adds no template variable.
     assert "type" not in patcher_prompt.input_variables
 

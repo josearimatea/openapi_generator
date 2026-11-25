@@ -128,7 +128,7 @@ depois por decisão do usuário), depois o 5.
 
 **Estado:** a execução de 24/nov foi feita (`provmns_20261124_215042.yaml`; 59% de contrato
 na conferência rápida, 4 schemas faltando, o laço não convergiu). A medição pelo
-`openapi_analysis` espera os consertos abaixo. **Ordem a decidir com o usuário.**
+`openapi_analysis` espera os consertos abaixo. Ordem seguida: B–F, depois o P32.
 
 1. **P32, uma peça por chamada** (a proposta principal): schemas, operações e callbacks em
    chamadas próprias, o código decidindo o lugar; contexto por peça (as cláusulas de origem
@@ -139,6 +139,8 @@ na conferência rápida, 4 schemas faltando, o laço não convergiu). A mediçã
 3. **P30, consertos pontuais:** B (shape check dentro do schema), C (`required: []`), D
    (`_locate` com índice de lista), E (mensagem de validade), F (log em DEBUG). O A só se o
    P32 não for feito. **Feitos B–F (24/nov); ordem seguida: estes primeiro, depois o P32.**
+   **P32 feito (25/nov)**, com o item 2 do P31 (ver o P32 no PROBLEMS); o A não é mais
+   necessário.
 4. Gerar de novo e comparar com a execução de 24/nov; depois o passo 5.
 
 ## Passo 5 — Rodar e medir

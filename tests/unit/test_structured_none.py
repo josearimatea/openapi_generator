@@ -58,6 +58,8 @@ def test_planner_falls_back_on_every_phase_when_no_answer_parses():
         {"rules_bank": {"rules": rules}}, llm=FakeLLM(None), retriever=lambda q, k=4: []
     )
     plan = out["operations_plan"]
-    assert [(op["path"], op["method"]) for op in plan] == [("/x", "get")]
-    # Phase C fell back to carrying the schema on the first operation.
-    assert sorted(plan[0]["source_rule_ids"]) == [0, 1]
+    # Phase A fell back to a new operation; the schema is a piece of its own,
+    # placed by its address with no LLM call (P32).
+    assert [(op["kind"], op["name"], op["path"], op["method"]) for op in plan] == [
+        ("schema", "Foo", "", ""), ("operation", "", "/x", "get")]
+    assert [op["source_rule_ids"] for op in plan] == [[1], [0]]

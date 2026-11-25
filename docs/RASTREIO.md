@@ -45,6 +45,9 @@ Registro de atualizações:
   depois.
 - 2026-11-24 — primeira execução com o banco de 18/nov: 59% de contrato, 4 schemas
   perdidos; o contexto dos modelos é em boa parte ruído; proposta de uma peça por chamada (P30–P32).
+- 2026-11-25 — P32 feito: uma peça por chamada (schema, operação, parâmetros do path,
+  callback), posta no endereço pelo código; contexto pelas cláusulas de origem; correção por
+  edição; a Phase C saiu.
 
 ---
 

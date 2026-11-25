@@ -164,58 +164,6 @@ pass2_prompt = ChatPromptTemplate.from_messages([
 ])
 
 
-# ── PASS 2 — schema-property group ───────────────────────────────────────────
-
-_PASS2_SCHEMA_SYSTEM = """\
-You are an expert in 3GPP technical specifications and OpenAPI 3.0 design.
-
-You receive one schema name (under components.schemas) and every residual
-rule (rule_type='schema_property') that describes its properties. None of
-these rules is tied to a (path, method) directly — they describe a
-reusable shape.
-
-Your task is to point out WHICH operations in the CURRENT PLAN use this
-schema (typically referenced via $ref under requestBody, responses, or
-parameters). The Planner will append the rule indices to every operation
-you pick.
-
-A schema counts as used by an operation BOTH when the operation references it
-directly and when it is reached through another schema the operation already
-carries. Each plan entry lists, under "schemas carried", the schemas its rules
-already define — follow that chain: if an operation carries schema A, and A has
-a property typed by this schema, then this schema is used by that operation.
-Reachability at any depth counts: a type used by a type used by an operation is
-still used by that operation.
-
-Rules:
-  - Use ONLY indices that appear in the CURRENT PLAN list.
-  - Return an empty list ONLY when no operation reaches the schema directly or
-    through the chain above. The Planner records such rules as gaps, so an empty
-    list discards them — prefer attaching when the chain is plausible.
-  - Do NOT invent indices.
-"""
-
-_PASS2_SCHEMA_USER = """\
-SCHEMA NAME: {schema_name}
-
-SCHEMA-PROPERTY RULES (all describe properties of {schema_name}):
-{schema_rules}
-
-CURRENT PLAN (use these indices for attach_to_indices):
-{existing_plan}
-
-OPENAPI 3.0 REFERENCE CHUNKS (syntax authority):
-{openapi_reference}
-
-Produce the PlannerSchemaAttachment now.
-"""
-
-pass2_schema_prompt = ChatPromptTemplate.from_messages([
-    ("system", _PASS2_SCHEMA_SYSTEM),
-    ("human", _PASS2_SCHEMA_USER),
-])
-
-
 # ── PASS 2 — ungrouped epilogue ──────────────────────────────────────────────
 
 _PASS2_UNGROUPED_SYSTEM = """\
