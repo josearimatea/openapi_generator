@@ -52,20 +52,22 @@ do encaixe depende da decisão sobre a errata.
 
 ## Antes de medir — o que distorce a medição
 
-**Estado:** P24 confirmado no Qdrant (24/nov); o conserto do P7 e o aborto sem RAG **a
-confirmar** pelo usuário. Ordem proposta: este bloco, depois os passos 3 e 4, depois o 5.
+**Estado:** decidido (24/nov), pronto para começar. Ordem: este bloco, depois os passos 3 e
+4, depois o 5.
 
 1. **P24:** usar a flag que a biblioteca já tem. O `rag/retriever.py` repassa o `exclude` do
    `qdrant_3gpp_rag.retrieve`, e as consultas (Planner, Patcher, Reflector, passo de `servers`)
    excluem o anexo da spec que está sendo gerada (`spec_number` dela, `annex: True`); os anexos
    de outras specs ficam, porque podem ser a única definição de um tipo. Teste: a consulta leva
    o `exclude`; com o Qdrant no ar, nenhum trecho do anexo da spec gerada volta.
-2. **P7/P3 (a confirmar):** o Patcher define um schema só quando uma regra o tem como alvo; um
+2. **P7/P3 (decidido 24/nov):** o Patcher define um schema só quando uma regra o tem como alvo; um
    `$ref` local sem regra fica como está e vira lacuna registrada; a checagem do Reflector
    deixa de pedir a definição de um tipo sem regra e passa a acusar um schema definido sem
    nenhuma regra.
-3. **RAG em silêncio (a confirmar):** uma opção para a execução de medição abortar quando o
-   Qdrant ou a coleção faltam, em vez de seguir sem contexto.
+3. **RAG em silêncio (decidido 24/nov): a execução aborta.** Sem opção para desligar: se o
+   Qdrant ou uma coleção que a execução usa (o corpus compartilhado, a coleção da spec, a
+   referência OpenAPI) não estiver disponível, a execução para no início com erro, em vez de
+   seguir sem contexto e produzir um YAML pior que parece normal.
 
 ## Passo 3 — A errata do generator (P28)
 

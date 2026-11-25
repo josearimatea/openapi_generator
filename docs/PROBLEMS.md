@@ -269,7 +269,7 @@ No banco de 18/nov os `$ref` dos tipos importados vêm com o arquivo e
 um que sobrar (um tipo que o banco esqueceu, uma grafia trocada) ganha definição
 inventada como antes.
 
-**Conserto proposto (a confirmar, PLANO "Antes de medir"):** definir um schema só quando
+**Conserto decidido (24/nov, PLANO "Antes de medir"):** definir um schema só quando
 uma regra o tem como alvo (`components/schemas/<Nome>`). Um `$ref` local sem regra fica
 como está, visível, e é registrado como lacuna; uma checagem em código acusa ao Reflector
 um schema definido sem nenhuma regra. É a decisão de 10/nov (lacuna visível em vez de
@@ -861,8 +861,8 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 | Problema | O que está errado no fluxo | Conserto daqui | Quando |
 |---|---|---|---|
 | P24 | as consultas ao corpus compartilhado não passam a flag `exclude` que o `qdrant_3gpp_rag` já tem; o Anexo A da 28.532 (os YAMLs oficiais) está lá | repassar `exclude` e excluir o anexo da spec gerada | antes de medir (confirmado) |
-| P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (a confirmar) |
-| RAG em silêncio | sem o Qdrant, `retriever.py` devolve `[]` e segue | opção para abortar a execução de medição | antes de medir (a confirmar) |
+| P7, P3 | o prompt do Patcher e a checagem do Reflector mandam definir todo tipo referenciado sem definição | definir só o que uma regra tem como alvo; checagem de schema sem regra | antes de medir (decidido) |
+| RAG em silêncio | sem o Qdrant, `retriever.py` devolve `[]` e segue | a execução aborta no início (sem opção) | antes de medir (decidido) |
 | R2 | uma chamada do Patcher com 17 schemas perde detalhe | diagnosticar repetindo só a chamada do PUT; se degradar, schemas em chamadas separadas | com a medição |
 | P21 | regra anexada a uma operação `keep`/`discard` nunca é escrita | corrigir o anexo nesses casos (só com legado) | depois |
 | P23 | a coleção `spec_tmp_*` fica quando a execução falha | limpeza também no caminho de erro | depois |
@@ -870,7 +870,7 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 | P10 | consertado em boa parte (relatório removido, shape check) | confirmar | com a medição |
 | P25 | README, NODES.md e docstrings no desenho antigo | atualizar | depois |
 
-A ordem está em [PLANO.md](PLANO.md); os itens "a confirmar" esperam o usuário.
+A ordem está em [PLANO.md](PLANO.md).
 
 ---
 

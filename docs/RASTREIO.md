@@ -1294,3 +1294,8 @@ Patcher manda definir todo tipo referenciado que o documento não define, e a ch
 Reflector pede o mesmo. O banco só reduziu quantas vezes isso acontece. É a mesma lição de
 10/nov com outro rosto: atribuir um defeito ao outro lado sem reler o código daqui faz
 ele parecer resolvido quando só mudou de tamanho.
+
+Decidido em seguida: o P7 se conserta parando de inventar (um `$ref` sem regra fica visível
+e registrado), e uma execução sem RAG aborta em vez de seguir. Não há opção para desligar
+isso: um YAML feito sem contexto parece um resultado normal, e é por aí que uma medição se
+contamina sem ninguém ver.
