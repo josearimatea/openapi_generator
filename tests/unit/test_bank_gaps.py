@@ -137,3 +137,11 @@ def test_the_official_document_matches_every_serialisation_the_bank_states():
     bank = json.loads(BANK_0911.read_text(encoding="utf-8"))
     document = yaml.safe_load(official.read_text(encoding="utf-8"))
     assert _serialisation_checks(document, bank["rules"]) == []
+
+
+def test_the_guide_says_what_an_empty_required_means():
+    from openapi_generator.schemas.rule_types import RULE_TYPES
+    guidance = RULE_TYPES["schema_property"].guidance
+    assert "A `required` whose list is empty ([])" in guidance
+    assert "write no `required` at all" in guidance
+    assert "sits beside `properties`, never inside it" in guidance

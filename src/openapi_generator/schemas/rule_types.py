@@ -127,7 +127,11 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
             "enum, required, items (the element type of an array), or "
             "additionalProperties (the value type of an open map, or false to "
             "close it). Rules sharing a schema and a keyword are merged into one "
-            "list, never emitted twice."
+            "list, never emitted twice. A keyword describing the schema as a "
+            "whole sits beside `properties`, never inside it: inside, it reads "
+            "as a property of that name. A `required` whose list is empty ([]) "
+            "states that nothing is required: write no `required` at all, since "
+            "OpenAPI 3.0 needs at least one name in it."
         ),
     ),
     "callback": RuleTypeSpec(
