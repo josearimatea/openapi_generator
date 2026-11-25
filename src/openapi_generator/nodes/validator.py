@@ -159,6 +159,10 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         f"Validator → {len(errors)} fix(es): "
         + (", ".join(f"{n} {a}" for a, n in sorted(by_action.items())) or "none")
     )
+    # What each fix asks for, place and words: without it a run's log cannot
+    # tell whether a misplaced correction was asked for or invented (P30, F).
+    for fix in verdict.fixes:
+        logger.debug(f"Validator → fix {fix.action} at {fix.where}: {fix.instruction}")
 
     return {
         "validation_errors": errors,

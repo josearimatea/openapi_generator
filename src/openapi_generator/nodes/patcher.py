@@ -603,6 +603,12 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
 
     returned_paths = copy.deepcopy(corrected.paths or {})
     returned_components = copy.deepcopy(corrected.components or {})
+    # Where the returned blocks were put, before any check (P30, F).
+    logger.debug(
+        "Patcher → correction returned paths "
+        f"{sorted(returned_paths)} and components "
+        f"{ {k: sorted(v) if isinstance(v, dict) else type(v).__name__ for k, v in returned_components.items()} }"
+    )
     stripped = (
         _strip_report_keys(returned_paths, "paths", names=True)
         + _strip_report_keys(returned_components, "components")
@@ -846,6 +852,10 @@ def patcher_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     logger.info(
         f"Patcher → produced fragment for {op_label}: "
         f"{len(paths_block)} path block(s), {len(schemas_block)} new schema(s)"
+    )
+    logger.debug(
+        f"Patcher → fragment for {op_label}: schemas {sorted(schemas_block)}; "
+        f"components keys {sorted(fragment_dict.get('components') or {})}"
     )
 
     out: Dict[str, Any] = {

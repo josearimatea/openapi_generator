@@ -1138,7 +1138,7 @@ com um erro dentro dele (abaixo).
 | C | o guia do tipo de regra diz que `required: []` é "nada obrigatório" e não se escreve — **feito (24/nov)**, e o mesmo guia diz que uma palavra do schema inteiro fica ao lado de `properties`, nunca dentro (previne o 2 na origem; o B continua como rede) | 3 |
 | D | o `_locate` entende índice de lista (`oneOf[0]`) — **feito (24/nov)**: os dois caminhos da rodada 3 resolvem no YAML real; itens de uma lista são removidos do maior índice ao menor | 4 |
 | E | a validade mostra o erro mais profundo, não o do ramo Reference — **feito (24/nov)**: no YAML de 24/nov sai `Scope.required: [] should be non-empty` e `CorrelatedNotification.properties.required ... is not of type 'object'`, no lugar exato; a contagem do teste de paridade com o analysis não muda | 5 (e sem ele o laço não entende 2 e 3) |
-| F | log em DEBUG do texto de cada correção do Validator e dos nomes de schema de cada fragmento | o que o log de hoje não deixou provar |
+| F | log em DEBUG do texto de cada correção do Validator e dos nomes de schema de cada fragmento — **feito (24/nov)**: também onde a correção pôs os blocos que devolveu, antes das checagens; rodar com `LOG_LEVEL=DEBUG` | o que o log de hoje não deixou provar |
 
 Cada um conserta um sintoma. A causa comum de 1 e 2 é a resposta grande (P32). Com a
 proposta do P32, o A deixa de ser necessário (o código decide o lugar); B, C, D, E e F ficam.
