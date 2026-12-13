@@ -61,14 +61,57 @@ def _store(collection_name: str) -> Any:
     return get_factory().get_vector_store(collection_name, sparse_vector_name=None)
 
 
-def index_spec_sections(sections: List[Dict[str, Any]]) -> str:
-    """Index parsed sections into a fresh collection. Returns its name.
+def _index_like_the_corpus(collection_name: str, doc_text: str) -> int:
+    """Index the specification as the shared corpus and openapi_rulesbank do.
+
+    qdrant_3gpp_rag cuts it one chunk per clause (or per part of a long one),
+    tables kept whole, the heading path at the start of each chunk, and the
+    clause, title, `defines` and `annex` in its metadata; ids come from the
+    content, so an identical chunk is written once. The collection holds a BM25
+    sparse vector beside the dense one, and a search fuses both rankings: the
+    dense one alone missed exact names, and the splitter of 1000 characters
+    with overlap returned the same clause three times (13/Dec, PROBLEMS P31).
+    Annexes are left out — the annex of this specification is the document
+    being generated.
+    """
+    from qdrant_3gpp_rag import index_segments
+    from qdrant_3gpp_rag.spec_sections import chunk_spec_sections
+
+    segments = chunk_spec_sections(doc_text, include_annexes=False)
+    if not segments:
+        return 0
+    return index_segments(
+        segments, factory=get_factory(), collection_name=collection_name,
+        chunk_size=None, embedding_dim=EMBEDDING_DIM, hybrid=True,
+    )
+
+
+def index_spec_sections(sections: List[Dict[str, Any]], doc_text: str = "") -> str:
+    """Index the specification into a fresh collection. Returns its name.
+
+    With `doc_text` (the normative text the Loader read), as the corpus is
+    indexed (_index_like_the_corpus); without it, the parsed sections, dense
+    only, as before.
 
     Returns "" when Qdrant is unreachable or nothing could be indexed, and
     drops whatever it had created; the Loader then stops the run.
     """
-    if not sections:
+    if not sections and not doc_text:
         return ""
+    if doc_text:
+        collection_name = f"{SPEC_COLLECTION_PREFIX}{uuid.uuid4().hex[:12]}"
+        _LIVE.add(collection_name)   # from here on it is this process's to drop
+        try:
+            written = _index_like_the_corpus(collection_name, doc_text)
+            if not written:
+                drop_spec_collection(collection_name)
+                return ""
+            logger.info(f"Indexed {written} chunk(s), hybrid, into '{collection_name}'")
+            return collection_name
+        except Exception as e:
+            logger.warning(f"Spec indexing failed ({type(e).__name__}: {e})")
+            drop_spec_collection(collection_name)
+            return ""
 
     from langchain_core.documents import Document
     from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -129,6 +172,29 @@ def index_spec_sections(sections: List[Dict[str, Any]]) -> str:
         return ""
 
 
+def spec_passages(
+    query: str, collection_name: str, k: int = SPEC_RETRIEVE_CHUNKS
+) -> List[str]:
+    """Passages of this specification most relevant to `query`; [] without a collection."""
+    if not collection_name or not query.strip():
+        return []
+    try:
+        client = _get_qdrant_client()
+        if not client.collection_exists(collection_name):
+            logger.warning(
+                f"Spec collection '{collection_name}' is gone — skipping spec RAG."
+            )
+            return []
+        from qdrant_3gpp_rag import retrieve
+
+        # Hybrid when the collection holds the sparse vector, with a stable order.
+        docs = retrieve(query, factory=get_factory(), collection_name=collection_name, k=k).docs
+        return [d.page_content for d in docs]
+    except Exception as e:
+        logger.warning(f"Spec search failed ({type(e).__name__}: {e})")
+        return []
+
+
 def search_spec(
     query: str, collection_name: str, k: int = SPEC_RETRIEVE_CHUNKS
 ) -> str:
@@ -138,20 +204,7 @@ def search_spec(
     collection to search — a caller then works with what it already has
     rather than failing.
     """
-    if not collection_name or not query.strip():
-        return ""
-    try:
-        client = _get_qdrant_client()
-        if not client.collection_exists(collection_name):
-            logger.warning(
-                f"Spec collection '{collection_name}' is gone — skipping spec RAG."
-            )
-            return ""
-        docs = _store(collection_name).similarity_search(query=query, k=k)
-        return "\n\n---\n\n".join(d.page_content for d in docs)
-    except Exception as e:
-        logger.warning(f"Spec search failed ({type(e).__name__}: {e})")
-        return ""
+    return "\n\n---\n\n".join(spec_passages(query, collection_name, k))
 
 
 def drop_spec_collection(collection_name: str) -> None:

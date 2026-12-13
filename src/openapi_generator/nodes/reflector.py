@@ -677,11 +677,10 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     gaps = declared_incomplete_refs(state.get("rules_bank") or {})
     rules_block = _format_rules(rules, plan, gaps)
 
-    if retriever is None:
-        from openapi_generator.rag.retriever import get_relevant_chunks
-        retriever = get_relevant_chunks
-    from openapi_generator.rag.retriever import excluding
-    retriever = excluding(retriever, state.get("rag_exclude"))   # never this spec's annex (P24)
+    # This specification from its own collection, the others from the corpus
+    # without it (P31); a plugged retriever, without this spec's annex (P24).
+    from openapi_generator.rag.retriever import node_retriever
+    retriever = node_retriever(state, retriever)
     spec_context, reference = document_rag_context(document, rules, plan, retriever)
 
     # ── Stage 2 — one pass per operation ────────────────────────────────

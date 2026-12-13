@@ -308,8 +308,9 @@ CANDIDATE PROBLEMS — from the per-operation passes over this document:
 PARTS REVIEWED WITH NOTHING TO REPORT:
 {cleared_parts}
 
-3GPP CONTEXT — retrieved from THIS specification only, never from any other
-document it references. A sample, not the whole of it; may be empty:
+3GPP CONTEXT — passages of THIS specification, and a few of other 3GPP
+specifications, each marked with where it comes from. A sample, not the whole
+of it; may be empty:
 {rag_context}
 
 OPENAPI 3.0 REFERENCE — the OpenAPI specification's own text, retrieved for the

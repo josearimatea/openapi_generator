@@ -1440,12 +1440,18 @@ pela nota (P39); a conferência rápida compara as listas sem ordem como o analy
 variável de servidor sem valor diz por que está vazia (P38); os dois erros conhecidos do banco
 saem de um documento do projeto, aplicado pelo código (P40).
 
-Dois pontos se afastaram do texto do plano, e ficam para o usuário. O primeiro é o P31: o plano
-trocava o corpus de todas as buscas pela coleção de todas as séries e tirava dela a spec gerada
-inteira. Ao ler o código, as buscas por similaridade do Planner e do Reflector não têm filtro e
-hoje acham a própria 28.532 no corpus; a troca mudaria o contexto de todos os nós de uma vez,
-sem medida, e isso é o "P31 resto". Ficou só a busca nova, a das specs citadas, com a coleção e
-a exclusão do plano. O segundo é o P36: os pedidos de pôr `4XX` entre aspas tinham base — a
+Dois pontos se afastaram do texto do plano. O primeiro foi o P31: o plano trocava o corpus de
+todas as buscas pela coleção de todas as séries e tirava dela a spec gerada inteira. Ao ler o
+código, as buscas por similaridade do Planner e do Reflector não têm filtro e achavam a própria
+28.532 no corpus; feita só a troca, perderiam o texto da spec. Deixei-as como estavam, e o
+usuário não entendeu: pediu para olhar o rulesbank. Lá a troca nunca vem sozinha — a spec
+processada vem da coleção da execução e o corpus entra sem ela, em duas buscas marcadas —, e o
+generator já tinha a coleção da execução, só usada pelo `servers`. Uma sonda sem LLM mostrou o
+antes e o depois (PLANO, passo 6, item 5), e a busca dupla entrou. A primeira versão ainda
+indexava a spec com o corte antigo, só denso, e repetia trechos; o usuário lembrou que o
+rulesbank já resolve isso, e a coleção da execução passou a usar o mesmo `qdrant_3gpp_rag`
+(cláusula por trecho, denso + BM25 com RRF, id pelo conteúdo), com anexos fora de todas as
+buscas, pela decisão de nunca usá-los. O segundo é o P36: os pedidos de pôr `4XX` entre aspas tinham base — a
 norma OpenAPI manda pôr aspas no código de status — e o plano mandava descartá-los; foram
 descartados pelos prompts, e a alternativa (o escritor do YAML pôr as aspas) ficou anotada.
 

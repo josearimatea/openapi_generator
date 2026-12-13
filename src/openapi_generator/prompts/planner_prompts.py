@@ -85,7 +85,8 @@ LEGACY FRAGMENT (authoritative baseline):
 CANDIDATE RULES (already filtered for this operation; pick the ones that apply):
 {candidate_rules}
 
-3GPP SPEC CHUNKS (use to confirm or contradict the legacy):
+3GPP SPEC CHUNKS (use to confirm or contradict the legacy; each marked as this
+specification or another one, which is background):
 {spec_rag}
 
 OPENAPI 3.0 REFERENCE CHUNKS (syntax / keyword authority):

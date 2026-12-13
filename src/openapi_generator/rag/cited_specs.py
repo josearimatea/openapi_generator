@@ -31,6 +31,7 @@ from openapi_generator.config.settings import (
     CITED_SPECS_PER_PIECE,
     GPP_CORPUS_COLLECTIONS,
 )
+from openapi_generator.rag.retriever import corpus_collection
 
 logger = get_logger(__name__)
 
@@ -78,16 +79,6 @@ def cited_specs(text: str, target_number: str = "") -> List[Tuple[str, str]]:
         if len(found) >= CITED_SPECS_PER_PIECE:
             break
     return list(found.items())
-
-
-def corpus_collection() -> str:
-    """The first collection of GPP_CORPUS_COLLECTIONS that exists, or ""."""
-    from openapi_generator.rag.qdrant_factory import collection_available
-
-    for name in GPP_CORPUS_COLLECTIONS:
-        if collection_available(name):
-            return name
-    return ""
 
 
 def search_cited_spec(query: str, spec_number: str, k: int = CITED_SPEC_CHUNKS) -> List[str]:

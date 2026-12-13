@@ -150,16 +150,44 @@ do passo.
    Validator não escreve correção dele.
 4. **P15:** o guia (`callback`) e a tarefa da peça de callback dizem: a chave é a expressão na
    gramática do OpenAPI, com `$`, acrescentado se a regra o omite, nada mais muda.
-5. **P31, com o alcance reduzido (decisão minha, a confirmar):** `rag/cited_specs.py` acha as
+5. **P31, como o rulesbank (completado em 13/dez, noite, a pedido do usuário):** `rag/cited_specs.py` acha as
    citações ("TS 32.158 [15]", também partidas nas tabelas em grade) nas cláusulas de origem da
    peça e na cláusula de URI do `servers`, busca cada spec citada (até 3 por peça) com
    `spec_number` + `annex: False`, na primeira coleção que existir de
    `["3gpp_rel18_all","3gpp_rel18_28"]`, pela frase em volta da citação, e põe o resultado num
    bloco próprio ("CITED SPECIFICATIONS"); o contexto da revisão por operação o leva junto. A
-   spec gerada nunca é buscada ali. **Não mudei a coleção nem a exclusão das buscas por
-   similaridade** (Planner, Reflector sobre o documento, Patcher sem cláusula): elas não têm
-   filtro e hoje acham a 28.532 no corpus; tirar a spec inteira e passar à coleção de todas as
-   séries mudaria o contexto de todos os nós, que é o "P31 resto", em "Depois". A linha de
+   spec gerada nunca é buscada ali. **As buscas por similaridade** (Planner, Reflector sobre o
+   documento, Patcher sem cláusula, `servers`) passaram a ser duas, como no rulesbank
+   (`rag.retriever.two_source`): a spec gerada vem da coleção da execução (o Loader a indexa da
+   versão exata, sem anexos), k trechos; as outras specs vêm do corpus (a primeira de
+   `GPP_CORPUS_COLLECTIONS`) com a spec gerada **inteira** fora, k // 2 trechos (menos que o
+   rulesbank, pelo ruído que a sonda mostrou); cada trecho vai marcado com a origem.
+   `QDRANT_COLLECTION` saiu (o `.env` ainda tem a linha, agora ignorada). Antes de implementar,
+   num primeiro momento eu tinha deixado essas buscas como estavam e só a das specs citadas
+   com a coleção nova; o usuário pediu para ver como o rulesbank faz e testar.
+   **Sonda de 13/dez (sem LLM, Qdrant local, banco de 18/nov, 28532-i20):** antes, as 5
+   consultas dos nós achavam na `3gpp_rel18_28` quase só a 28.532 (a `28532-i20`, a mesma
+   versão), com 28.312, 28.622, 28.831 e, no Patcher sem cláusula, anexos OpenAPI da 28.623 e
+   da 28.541; só a `3gpp_rel18_all` sem a 28.532 traria ruído de outras séries e o `PatchItem`
+   da TS 29.571, outro tipo com o mesmo nome. Com as duas fontes, a parte da spec vem toda da
+   28.532 e é a pertinente (createMOI, getMOIAttributes, MoiChange, PatchItem, a URI), e a do
+   corpus traz sobretudo a 32.158 (a 6.3.3 na revisão, a URI no `servers`), com algum ruído
+   marcado como fundo (28.831, 28.312, 29.519, 29.501). Essa primeira versão ainda indexava a
+   spec com o corte antigo (seções, só vetor denso) e repetia trechos (o MoiChange 3 vezes); o
+   usuário lembrou que o rulesbank já resolve isso. **Ajuste (13/dez, a pedido do usuário):** a
+   coleção da execução passou a ser indexada como o corpus, pelo `qdrant_3gpp_rag` que o
+   rulesbank usa — `chunk_spec_sections(include_annexes=False)` (um trecho por cláusula, tabela
+   inteira, caminho de títulos no início) e `index_segments(hybrid=True)` (denso + BM25, id pelo
+   conteúdo, então trecho igual é gravado uma vez) — e buscada por `retrieve` (híbrida com RRF,
+   ordem estável). **Anexos fora de toda busca:** além da coleção da execução, a parte do corpus
+   e a busca sem coleção da execução excluem `annex: True` (a decisão de nunca usar anexos; o
+   único caso do rulesbank que os usa não foi copiado). Sonda de novo, mesmas 5 consultas:
+   301 trechos da 28532-i20, 0 de anexo, 0 textos iguais; a parte da spec continua pertinente
+   (12.1.1.1.x, createMOI, as cláusulas do recurso `{className}={id}`, as de tipos de dados) e
+   nada se repete — títulos iguais na tela eram subcláusulas diferentes (12.1.1.1.1, .2, .3…);
+   o corpus traz 32.158 (PATCH e a URI abreviada) e o mesmo ruído marcado (28.831, 28.312,
+   29.504, 29.519, e o `PatchItem` da 29.571 pela tabela). O ruído de outras séries não é
+   filtrado no rulesbank também; lá, como aqui, só vai marcado. A linha de
    precedência (`prompts/precedence.py`) está em todos os prompts com LLM que leem regras e
    texto da spec: Planner (passadas 1 e 2), Patcher (peça, correção, `servers`), Reflector (as
    duas passadas) e Validator; a passada 1 do Planner deixou de chamar a lista de entradas de

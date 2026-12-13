@@ -65,11 +65,13 @@ def _require_retrieval(default_retriever: bool) -> None:
     The shared corpus is checked only for the default retriever: a retriever
     plugged in by the caller searches the caller's own store.
     """
-    from openapi_generator.config.settings import OPENAPI_COLLECTION_NAME, QDRANT_COLLECTION
+    from openapi_generator.config.settings import GPP_CORPUS_COLLECTIONS, OPENAPI_COLLECTION_NAME
     from openapi_generator.rag.qdrant_factory import collection_available
+    from openapi_generator.rag.retriever import corpus_collection
 
-    needed = [OPENAPI_COLLECTION_NAME] + ([QDRANT_COLLECTION] if default_retriever else [])
-    missing = [name for name in needed if not collection_available(name)]
+    missing = [] if collection_available(OPENAPI_COLLECTION_NAME) else [OPENAPI_COLLECTION_NAME]
+    if default_retriever and not corpus_collection():
+        missing.append(" or ".join(GPP_CORPUS_COLLECTIONS))
     if missing:
         raise RetrievalUnavailable(
             f"Retrieval unavailable: collection(s) {', '.join(missing)} missing or Qdrant "
@@ -316,7 +318,8 @@ def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     # where it says the service is hosted — and they are answered by meaning
     # rather than by pattern. The collection lasts this run; the finish node
     # drops it when the document is final.
-    spec_collection = index_spec_sections(parsed_sections) if parsed_sections else ""
+    spec_collection = (index_spec_sections(parsed_sections, spec_text)
+                       if parsed_sections else "")
     if parsed_sections and not spec_collection:
         raise RetrievalUnavailable(
             "Retrieval unavailable: the specification could not be indexed. The run "

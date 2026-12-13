@@ -195,9 +195,9 @@ em "Resolvidos", com o motivo de cada fechamento, ou em "Não são defeitos".
 | P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | feito (13/dez), não medido | passo 6.8 |
 | P40 | erros conhecidos do banco num documento à parte, aplicado sempre (o `value` no `required` de `MoiChange` e `PatchItem`) | feito (13/dez), não medido | passo 6.9 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
-| P31 | as specs que a cláusula de origem cita (a 32.158 na `3gpp_rel18_all`) como contexto da peça | feito (13/dez) com alcance reduzido, não medido | passo 6.5 |
+| P31 | as specs que a cláusula de origem cita (a 32.158 na `3gpp_rel18_all`) como contexto da peça | feito (13/dez), como o rulesbank (spec da coleção da execução, indexada como o corpus — por cláusula, híbrida, sem repetição —, + corpus sem ela; nenhum anexo em busca alguma), não medido | passo 6.5 |
 | P39 | regra reprovada pelo banco é descartada pela nota (deve ir a revisão), e a nota é lida do campo errado | feito (13/dez), não medido | passo 6.6 |
-| P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento | aberto em parte, sem efeito medido | "Depois" |
+| P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
 | P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
 | P25 | README, NODES.md e docstrings no desenho atual | aberto | "Depois" |
 | P8, P9 | duas checagens determinísticas, como guarda (sem erro em 25/nov) | aberto | "Depois" |

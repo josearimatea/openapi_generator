@@ -1,30 +1,29 @@
 """
-Optional semantic retrieval from the 3GPP Qdrant collection.
+Semantic retrieval of 3GPP text, from two sources as openapi_rulesbank does it.
 
-Design:
-  - If Qdrant is unreachable OR the collection does not exist, retrieval
-    returns []. A run never gets that far: the Loader stops it at the start
-    when a collection it reads is unavailable (nodes.loader._require_retrieval).
-  - Two retrieval modes:
-      * filters provided → vector similarity with metadata filter pinning
-                           release/series/spec.
-      * no filters       → plain vector similarity over the whole collection.
+  - THIS specification — the one being generated — from its own collection,
+    indexed by the Loader from the exact version processed, normative text
+    only (rag.spec_index). Its annexes, which hold the finished OpenAPI
+    documents, were never indexed.
+  - The OTHER specifications, from the shared corpus: the first collection of
+    GPP_CORPUS_COLLECTIONS that exists, with the specification being generated
+    left out entirely (any version). The corpus may hold it in another release,
+    whose text can contradict the one processed.
 
-Both modes go through qdrant_3gpp_rag.retrieve, the search every repository
+`two_source` searches both and marks where each passage comes from; it is what
+the nodes use when no retriever is plugged in (`node_retriever`). It replaces a
+single search of the 28-series collection that left out only the annex of the
+specification (P24): the probe of 13/Dec showed that search answering mostly
+from the specification itself, and the whole release, searched alone, answering
+with other series — a PatchItem of TS 29.571 for ours (PROBLEMS P31).
+
+A retriever plugged in by the caller (build_openapi_gen_graph(retriever=...))
+searches the caller's own store: it is given `rag_exclude`, the annex of the
+specification, through `excluding`, as before.
+
+Every search goes through qdrant_3gpp_rag.retrieve, the search every repository
 shares: hybrid (dense + BM25) when the collection holds the sparse vector, and
-filter keys resolved against the payload's "metadata." prefix. No LLM-driven
-SelfQuery here (llm is never passed).
-
-The Retriever protocol below is what build_openapi_gen_graph(retriever=...)
-accepts when callers want to plug a different vector store entirely.
-
-The shared corpus indexes every specification with its annexes, and a 3GPP
-specification's annex holds its finished OpenAPI documents — the very document
-this pipeline generates. A node never reads the annex of the specification it
-is generating (PROBLEMS P24): `target_annex_exclusion` names it from the
-specification's file, and `excluding` passes it to the retriever as the
-`exclude` of qdrant_3gpp_rag.retrieve. Annexes of other specifications stay: one
-can be the only definition of a type this document imports.
+filter keys resolved against the payload's "metadata." prefix. No LLM here.
 """
 
 import inspect
@@ -33,8 +32,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from openapi_generator.config import get_logger
-from openapi_generator.config.settings import DEFAULT_RETRIEVE_K, QDRANT_COLLECTION
-from openapi_generator.rag.qdrant_factory import collection_available, get_factory
+from openapi_generator.config.settings import DEFAULT_RETRIEVE_K, GPP_CORPUS_COLLECTIONS
+from openapi_generator.rag import qdrant_factory
 
 logger = get_logger(__name__)
 
@@ -104,6 +103,22 @@ def _format_doc(doc: Any) -> str:
     return header + (doc.page_content or "").strip()
 
 
+def corpus_collection() -> str:
+    """The first collection of GPP_CORPUS_COLLECTIONS that exists, or ""."""
+    for name in GPP_CORPUS_COLLECTIONS:
+        if qdrant_factory.collection_available(name):
+            return name
+    return ""
+
+
+def target_spec_number(spec_doc_path: str = "", rag_exclude: Optional[List[Dict[str, Any]]] = None) -> str:
+    """The corpus spec_number of the specification being generated ("28532"), or ""."""
+    for group in rag_exclude or target_annex_exclusion(spec_doc_path):
+        if group.get("spec_number"):
+            return str(group["spec_number"])
+    return ""
+
+
 def get_relevant_chunks(
     query: str,
     k: int = DEFAULT_RETRIEVE_K,
@@ -112,20 +127,21 @@ def get_relevant_chunks(
     exclude: Optional[List[Dict[str, Any]]] = None,
 ) -> List[str]:
     """
-    Retrieve formatted 3GPP chunks for a query. Returns [] if RAG is unavailable.
+    Retrieve formatted chunks of the shared corpus for a query. [] if unavailable.
 
     Args:
         query: natural-language search string.
         k: number of chunks to return.
-        filters: optional metadata filter dict, e.g. {"release": "Rel-18"}.
+        filters: optional metadata filter dict, e.g. {"spec_number": "32158"}.
         exclude: groups of metadata conditions to leave out, e.g.
-             [{"spec_number": "28532", "annex": True}] (see target_annex_exclusion).
+             [{"spec_number": "28532"}].
         llm: accepted for API uniformity with other retrievers, but ignored —
              this retriever never calls an LLM (no SelfQuery).
     """
-    if not collection_available(QDRANT_COLLECTION):
+    collection = corpus_collection()
+    if not collection:
         logger.info(
-            f"RAG skipped: collection '{QDRANT_COLLECTION}' unavailable. "
+            f"RAG skipped: no corpus collection among {GPP_CORPUS_COLLECTIONS}. "
             "Returning [] — node will proceed without context."
         )
         return []
@@ -134,12 +150,67 @@ def get_relevant_chunks(
         from qdrant_3gpp_rag import retrieve
 
         docs = retrieve(
-            query, factory=get_factory(), collection_name=QDRANT_COLLECTION,
+            query, factory=qdrant_factory.get_factory(), collection_name=collection,
             k=k, filters=filters or None, exclude=exclude or None,
         ).docs
     except Exception as e:
         logger.warning(f"RAG query failed ({type(e).__name__}: {e}) — returning []")
         return []
 
-    logger.info(f"RAG retrieved {len(docs)} chunks for query={query!r}")
+    logger.info(f"RAG retrieved {len(docs)} chunks from {collection} for query={query!r}")
     return [_format_doc(doc) for doc in docs]
+
+
+def _ts(number: str) -> str:
+    return f"TS {number[:2]}.{number[2:]}" if len(number) >= 5 else f"TS {number}"
+
+
+def two_source(spec_collection: str, target_number: str) -> Callable[..., List[str]]:
+    """A retriever over this specification and the other ones, each passage marked.
+
+    For a query and k: k passages of this specification, from its own
+    collection, then k // 2 (at least one) of the other specifications, from
+    the corpus with this one left out. Fewer from the corpus because its
+    passages are background and the probe of 13/Dec showed them noisier —
+    other series, and types of the same name defined differently.
+
+    No annex of any specification is read: the project's decision is to read
+    normative text only — an annex holds a finished OpenAPI document, the
+    generated specification's own being the answer (P24).
+
+    Without its own collection, or without a number to leave out, it falls
+    back to the corpus, annexes left out: leaving the whole specification out
+    with nothing in its place would take its text away.
+    """
+    def search(query: str, k: int = DEFAULT_RETRIEVE_K,
+               filters: Optional[Dict[str, Any]] = None) -> List[str]:
+        from openapi_generator.rag.spec_index import spec_passages
+
+        own = spec_passages(query, spec_collection, k=k) if spec_collection else []
+        if not (spec_collection and target_number):
+            return get_relevant_chunks(query, k=k, filters=filters, exclude=[{"annex": True}])
+        name = _ts(target_number)
+        marked = [f"[{name} — the specification being generated]\n{p.strip()}" for p in own]
+        # No annex of any specification: the decision of the project is to
+        # read normative text only (their annexes are finished OpenAPI files).
+        others = get_relevant_chunks(query, k=max(1, k // 2), filters=filters,
+                                     exclude=[{"spec_number": target_number}, {"annex": True}])
+        marked += [f"[another 3GPP specification, background below the rules]\n{p}" for p in others]
+        return marked
+
+    return search
+
+
+def node_retriever(state: dict, plugged: Optional[Callable] = None) -> Optional[Callable]:
+    """The retriever a node searches with.
+
+    The caller's, when one was plugged in, with the annex of this
+    specification left out (`excluding`); otherwise `two_source`, over this
+    run's own collection and the corpus.
+    """
+    if plugged is not None:
+        return excluding(plugged, state.get("rag_exclude"))
+    return two_source(
+        state.get("spec_collection") or "",
+        target_spec_number(state.get("spec_doc_path") or "", state.get("rag_exclude")),
+    )

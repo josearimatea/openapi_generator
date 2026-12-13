@@ -51,7 +51,8 @@ LLM/Retriever injection:
     llm        — passed via build_openapi_gen_graph(llm=...); falls back
                  to config.llm_config.get_llm() when None.
     retriever  — 3GPP spec RAG callable; falls back to
-                 rag.retriever.get_relevant_chunks. OpenAPI reference RAG
+                 rag.retriever.node_retriever (this specification's own
+                 collection and the corpus, P31). OpenAPI reference RAG
                  is always tools.rag_tools.search_openapi_reference.
 """
 
@@ -506,12 +507,9 @@ def _decide_servers(
 
 def _target_number(state: dict) -> str:
     """The spec_number of the specification being generated ("28532"), or ""."""
-    from openapi_generator.rag.retriever import target_annex_exclusion
+    from openapi_generator.rag.retriever import target_spec_number
 
-    for group in state.get("rag_exclude") or target_annex_exclusion(state.get("spec_doc_path") or ""):
-        if group.get("spec_number"):
-            return str(group["spec_number"])
-    return ""
+    return target_spec_number(state.get("spec_doc_path") or "", state.get("rag_exclude"))
 
 
 _CLAUSE_NUMBER = re.compile(r"^\s*(\d+(?:\.[0-9A-Za-z]+)*)(?=\s|$)")
@@ -676,14 +674,11 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
     rag_context = ""
     if not clauses:
         # Only when the rules name no clause the Loader has: a complement, never the source.
-        if retriever is None:
-            from openapi_generator.rag.retriever import get_relevant_chunks
-            retriever = get_relevant_chunks
-        from openapi_generator.rag.retriever import excluding
+        from openapi_generator.rag.retriever import node_retriever
         names = " — ".join(dict.fromkeys(
             rules[i].get("source_name") or "" for i in ids if 0 <= i < len(rules)))
         try:
-            chunks = excluding(retriever, state.get("rag_exclude"))(
+            chunks = node_retriever(state, retriever)(
                 f"{label} — {names}".strip(" —"), k=3)
             rag_context = "\n\n---\n\n".join(chunks or [])
         except Exception as e:
@@ -804,13 +799,10 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
                 spec_text = normative_only(Path(spec_path).read_text(encoding="utf-8"))
             except Exception as e:
                 logger.warning(f"Patcher → could not read the spec for servers: {e}")
-        if retriever is None:
-            from openapi_generator.rag.retriever import get_relevant_chunks
-            retriever = get_relevant_chunks
-        from openapi_generator.rag.retriever import excluding
+        from openapi_generator.rag.retriever import node_retriever
         updated = copy.deepcopy(final_openapi)
         updated["servers"] = _decide_servers(
-            llm, excluding(retriever, state.get("rag_exclude")), spec_text,
+            llm, node_retriever(state, retriever), spec_text,
             document_paths, state.get("spec_collection", ""), _target_number(state),
         )
         out["final_openapi"] = updated

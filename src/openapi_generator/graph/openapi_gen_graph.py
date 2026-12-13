@@ -32,9 +32,9 @@ Dependency injection (all optional):
   - llm: a LangChain-compatible chat model. None → nodes fall back to
     openapi_generator.config.llm_config.get_llm() (default ChatOpenAI).
   - retriever: a callable(query, k, filters) → list[str] matching
-    openapi_generator.rag.retriever.Retriever. None → nodes fall back to
-    get_relevant_chunks (which itself degrades to [] if Qdrant/collection
-    is unavailable).
+    openapi_generator.rag.retriever.Retriever. None → nodes search this
+    specification's own collection and the shared corpus without it
+    (rag.retriever.two_source; [] where a collection is unavailable).
 
 The Finish node drops the Qdrant collection the Loader created for this run's
 specification. It is part of the graph rather than of the CLI so that every

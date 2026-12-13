@@ -17,7 +17,6 @@ from openapi_generator.config import get_logger
 from openapi_generator.config.hardware import get_device
 from openapi_generator.config.settings import (
     EMBEDDING_MODEL,
-    QDRANT_COLLECTION,
     QDRANT_HOST,
     QDRANT_PORT,
     QDRANT_TIMEOUT,
@@ -48,13 +47,13 @@ def _get_embeddings() -> Any:
     return get_factory().embeddings
 
 
-def get_vector_store(collection_name: str = QDRANT_COLLECTION) -> Any:
+def get_vector_store(collection_name: str) -> Any:
     """A QdrantVectorStore bound to the given collection — hybrid when the
     collection holds the sparse vector, dense-only otherwise."""
     return get_factory().get_vector_store(collection_name)
 
 
-def collection_available(collection_name: str = QDRANT_COLLECTION) -> bool:
+def collection_available(collection_name: str) -> bool:
     """Check Qdrant is reachable and the collection exists. Never raises."""
     try:
         client = _get_qdrant_client()

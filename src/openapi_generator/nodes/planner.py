@@ -64,7 +64,7 @@ LLM/Retriever injection:
     llm        — passed via build_openapi_gen_graph(llm=...); falls back to
                  config.llm_config.get_llm() when None.
     retriever  — callable used for 3GPP spec RAG (defaults to
-                 rag.retriever.get_relevant_chunks). OpenAPI reference RAG
+                 rag.retriever.node_retriever). OpenAPI reference RAG
                  is always tools.rag_tools.search_openapi_reference.
 """
 
@@ -437,11 +437,10 @@ def planner_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         from openapi_generator.config.llm_config import get_llm
         llm = get_llm()
 
-    if retriever is None:
-        from openapi_generator.rag.retriever import get_relevant_chunks
-        retriever = get_relevant_chunks
-    from openapi_generator.rag.retriever import excluding
-    retriever = excluding(retriever, state.get("rag_exclude"))   # never this spec's annex (P24)
+    # This specification from its own collection, the others from the corpus
+    # without it (P31); a plugged retriever, without this spec's annex (P24).
+    from openapi_generator.rag.retriever import node_retriever
+    retriever = node_retriever(state, retriever)
 
     consumed_rule_ids: Set[int] = set()
     operations: List[TargetOperation] = []

@@ -57,11 +57,13 @@ LLM_MAX_RETRIES = int(os.getenv("OPENAPI_GEN_LLM_MAX_RETRIES", "2"))
 # ── Qdrant (RAG — optional) ───────────────────────────────────────
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
-QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "3gpp_rel18_28")
-# The corpus searched for the specifications a clause cites (PROBLEMS P31): the
-# first of these that exists, as openapi_rulesbank's GPP_CORPUS_COLLECTIONS. The
-# whole release comes first because a 28-series specification cites others — TS
-# 32.158 for its URIs and its JSON Patch — that the 28-series subset does not hold.
+# The shared 3GPP corpus (PROBLEMS P31): the first of these that exists, as
+# openapi_rulesbank's GPP_CORPUS_COLLECTIONS. The whole release comes first
+# because a 28-series specification cites others — TS 32.158 for its URIs and
+# its JSON Patch — that the 28-series subset does not hold. The specification
+# being generated is never read from here: its text comes from its own
+# collection, indexed by the Loader from the exact version (rag.retriever).
+# Replaces QDRANT_COLLECTION, which named one collection only.
 GPP_CORPUS_COLLECTIONS = [
     name.strip()
     for name in os.getenv("OPENAPI_GEN_CORPUS_COLLECTIONS", "3gpp_rel18_all,3gpp_rel18_28").split(",")
