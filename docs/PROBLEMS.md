@@ -227,9 +227,9 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | P40 | erros conhecidos do banco num documento à parte, aplicado sempre | feito e conferido (13/dez): aplicado, e o fim registra que o documento segue os 2; falta medir | passo 6.9 |
 | P31 | as specs citadas como contexto da peça; as buscas em duas fontes, como o rulesbank | feito (13/dez), sonda sem LLM; no log, a 32.158 chega ao `MoiChange`, ao GET e ao `servers`; efeito não medido | passo 6.5 |
 | P39 | regra reprovada pelo banco ia ao descarte pela nota, e a nota era lida do campo errado | feito (13/dez); nesta execução nenhuma regra ficou em disputa (todas `validated`), então não foi exercido | passo 6.6 |
-| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto (novo, 13/dez)**, causa não achada: falta o log em DEBUG | — |
-| **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **aberto (novo, 13/dez)**, causa provável no prompt | — |
-| **P43** | o custo gravado no YAML não inclui o que vem depois da última gravação | **aberto (novo, 13/dez)**, causa achada | — |
+| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto (novo, 13/dez)**, causa desconhecida: investigar a fundo | passo 7.1 |
+| **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **aberto (novo, 13/dez)**, causa desconhecida: investigar a fundo | passo 7.2 |
+| P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; ainda não visto numa execução real | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
 | P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
@@ -802,11 +802,12 @@ correção pendente (`Routing → done with 1 fix(es) outstanding`):
 O de 25/nov fez o mesmo com os `operationId` (o PUT para `modifyMoiAttributes`, depois o PATCH
 para `modifyMoiAttributesPatch`) e também não convergiu. O oficial não tem `operationId`.
 
-**De onde vem.** Não achado. O log desta execução está em INFO e não tem o texto de cada
+**De onde vem.** Desconhecido. O log desta execução está em INFO e não tem o texto de cada
 problema confirmado nem de cada correção, só o lugar; sem isso, qualquer causa seria suposição.
 
-**A fazer.** Rodar a próxima execução em DEBUG e ler, rodada a rodada, o que o Reflector
-confirmou e o que o Validator pediu em cada um desses lugares.
+**A fazer: investigar a fundo**, antes de qualquer conserto (PLANO, passo 7.1): uma execução em
+DEBUG, lida rodada a rodada, e o log de 25/nov, que está em DEBUG e teve a mesma troca de
+`operationId`.
 
 ### P42 — O Patcher escreve `disputed` dentro da operação
 
@@ -817,25 +818,35 @@ tentativa, e o Assembler tirou o campo (`shape error`). O documento saiu certo; 
 chamada a mais e uma peça aceita com erro de forma. A peça PUT não tinha regra em disputa
 (`6 validated, 0 disputed`), e nas outras 25 peças não aconteceu.
 
-**De onde vem.** O campo é novo (`PatcherPiece.disputed`, `de8297d`, P39). A causa provável está
-no prompt do Patcher, que pede para "say what you decided in `disputed`" ao lado do texto da
-operação; não foi confirmado.
+**De onde vem.** Desconhecido. O campo é novo (`PatcherPiece.disputed`, `de8297d`, P39). Não
+se sabe por que o modelo o pôs dentro da operação, por que só no PUT, nem por que numa peça sem
+regra em disputa; o log em INFO não guarda o que o modelo recebeu e devolveu.
+
+**A fazer: investigar a fundo**, antes de qualquer conserto (PLANO, passo 7.2).
 
 ### P43 — O custo gravado no YAML não inclui o fim da execução
 
-**O que acontece.** O bloco `x-ai-generation.usage` registra 57 chamadas e US$ 0,175, mas a
+**O que acontece.** O valor gravado não está errado, mas está incompleto: é o custo até a
+última gravação do YAML. O bloco `x-ai-generation.usage` registra 57 chamadas e US$ 0,175, mas a
 revisão e a validação depois da rodada 3 (Reflector por operação, sobre o documento, Validator)
 rodaram depois da última gravação e não estão somadas. O total real é maior e não aparece em
 lugar nenhum: o log também só mostra o que o Assembler soma.
 
-**De onde vem (achado).** Só o Assembler grava o `usage` (`nodes/assembler.py`), a cada peça e a
-cada correção. Uma execução termina por uma revisão (sem correção ou com o limite de rodadas),
+**De onde vem (achado).** Só a gravação do YAML (`_write_final_yaml`, em `nodes/assembler.py`,
+chamada pelo Assembler a cada peça e pelo Patcher a cada correção) grava o `usage`. Uma execução termina por uma revisão (sem correção ou com o limite de rodadas),
 e depois dela nada grava: nem o `finish_node` nem o `main.py`. Vale para as execuções
 anteriores também, conferido nos logs: em 24/nov a última gravação (US$ 0,2136, 50 chamadas) foi
 39 s antes do fim; em 25/nov (US$ 0,1495, 56 chamadas), 56 s antes; em 13/dez (US$ 0,1748, 57
 chamadas), 29 s antes. Os custos registrados aqui para essas execuções são, portanto, mínimos.
 
-**A fazer.** O fim da execução grava o total no YAML (e no log).
+**Consertado (13/dez).** O `finish_node`, último nó do grafo, grava o documento mais uma vez,
+depois da última chamada, só para pôr o total do pipeline inteiro no `x-ai-generation.usage`; o
+conteúdo do documento é o mesmo. O log ganha a linha `Finish → run total: …`. Se nenhum documento
+foi gravado, nada é escrito. Todo cliente de LLM do pipeline sai de `get_llm()`, que liga o
+contador, então nenhuma chamada fica fora; o contador soma as chamadas cuja resposta traz uso de
+tokens (o OpenRouter traz em todas). Teste: `tests/unit/test_run_total.py` (uma chamada depois da
+última gravação entra no total do arquivo e do log). Ainda não visto numa execução real; os
+custos de 24/nov, 25/nov e 13/dez continuam mínimos, porque foram gravados antes.
 
 ---
 

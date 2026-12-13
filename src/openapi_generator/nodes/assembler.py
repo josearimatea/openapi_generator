@@ -188,10 +188,31 @@ def published_view(final_openapi: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def usage_summary() -> str:
+    """What the run has spent so far, as one line; empty before the first call."""
+    from openapi_generator.config.llm_config import usage_tracker
+    from openapi_generator.config.settings import runtime_seconds
+    usage = usage_tracker.as_dict()
+    if not usage["llm_calls"]:
+        return ""
+    return (
+        f"{runtime_seconds():.0f}s in, "
+        f"{usage['llm_calls']} call(s), "
+        f"{usage['total_tokens']:,} tokens "
+        f"({usage['prompt_tokens']:,} prompt / "
+        f"{usage['completion_tokens']:,} completion"
+        + (f", {usage['reasoning_tokens']:,} reasoning" if usage["reasoning_tokens"] else "")
+        + (f", {usage['cached_prompt_tokens']:,} cached" if usage["cached_prompt_tokens"] else "")
+        + ")"
+        + (f" — US$ {usage['cost_usd']:.4f}" if usage["cost_usd"] else "")
+    )
+
+
 def _write_final_yaml(
     final_openapi: Dict[str, Any],
     target_path: str,
     rules_bank: Optional[Dict[str, Any]] = None,
+    writer: str = "Assembler",
 ) -> str:
     """Write the final OpenAPI document to disk. Returns the absolute path.
 
@@ -248,31 +269,19 @@ def _write_final_yaml(
     text = _rule_after_generator_block(text)
     with p.open("w", encoding="utf-8") as f:
         f.write(text)
-    logger.info(f"Assembler → wrote final OpenAPI to {p}")
+    logger.info(f"{writer} → wrote final OpenAPI to {p}")
 
     # Report what the run has spent so far. The document is written after every
     # operation, so this doubles as progress: a long plan shows its cost
     # climbing rather than arriving as one number at the end.
     try:
-        from openapi_generator.config.llm_config import usage_tracker
-        from openapi_generator.config.settings import runtime_seconds
-        usage = usage_tracker.as_dict()
-        if usage["llm_calls"]:
-            logger.info(
-                f"Assembler → {runtime_seconds():.0f}s in, "
-                f"{usage['llm_calls']} call(s), "
-                f"{usage['total_tokens']:,} tokens "
-                f"({usage['prompt_tokens']:,} prompt / "
-                f"{usage['completion_tokens']:,} completion"
-                + (f", {usage['reasoning_tokens']:,} reasoning"
-                   if usage["reasoning_tokens"] else "")
-                + (f", {usage['cached_prompt_tokens']:,} cached"
-                   if usage["cached_prompt_tokens"] else "")
-                + ")"
-                + (f" — US$ {usage['cost_usd']:.4f}" if usage["cost_usd"] else "")
-            )
+        summary = usage_summary()
+        if summary:
+            # At the end of the run the figure is the total, and says so.
+            total = "run total: " if writer == "Finish" else ""
+            logger.info(f"{writer} → {total}{summary}")
     except Exception as e:  # never let reporting break a written document
-        logger.debug(f"Assembler → usage unavailable: {e}")
+        logger.debug(f"{writer} → usage unavailable: {e}")
 
     return str(p)
 

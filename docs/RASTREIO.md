@@ -1484,6 +1484,10 @@ execução rodou com o log em INFO, que guarda o lugar de cada correção mas n�
 próxima vai em DEBUG. O Patcher escreveu o campo novo `disputed` dentro da operação PUT nas duas
 tentativas, numa peça sem regra em disputa, e foi o Assembler que o tirou. E o custo gravado no
 YAML não inclui a última revisão, porque só o Assembler grava o total; conferido nos logs, isso
-vale também para 24 e 25/nov, cujos custos registrados aqui são mínimos. Nesse ponto houve um
+vale também para 24 e 25/nov, cujos custos registrados aqui são mínimos. O usuário não entendeu
+se o valor estava errado: não estava, estava incompleto — o custo até a última gravação, sem a
+revisão final. A causa estava confirmada no código, e ele pediu o conserto: o último nó grava o
+documento de novo com o total do pipeline inteiro. Para o P41 e o P42, cuja causa ninguém sabe,
+o plano deixou de propor conserto e passou a dizer "investigar a fundo". Nesse ponto houve um
 erro na conversa: comparei os US$ 0,175 de hoje com os US$ 0,214 que atribuí a 25/nov, mas esse
 é o custo de 24/nov; o de 25/nov foi US$ 0,149, então a execução de hoje custou um pouco mais.

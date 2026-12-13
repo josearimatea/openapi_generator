@@ -236,16 +236,25 @@ YAML oficial do workspace tem `4XX` para comparar; os oficiais têm `'200'`/`'20
 
 ## Passo 7 — O que a geração de 13/dez mostrou (P41–P43)
 
-**Estado (13/dez):** registrado, nada feito; a ordem e o desenho de cada um esperam o usuário.
+**Estado (13/dez):** registrado, nada feito. P41 e P42 **precisam ser investigados a fundo**:
+a causa de nenhum dos dois é conhecida, e por isso não há conserto planejado para eles — só a
+investigação. Conserto se decide depois de achar a causa, com o usuário. Só o P43 tinha causa
+confirmada (no código e nos três logs), e foi consertado em 13/dez.
 
-1. **P41, o laço oscila:** a causa não foi achada, porque o log de 13/dez está em INFO. Primeiro
-   passo: a próxima execução em DEBUG (custa LLM; pode ser a mesma que for medida) e a leitura,
-   rodada a rodada, do que a revisão confirmou e do que o Validator pediu no `PatchItem.from`,
-   nos `operationId` e no schema `json-patch`. O conserto se decide depois disso.
-2. **P42, `disputed` dentro da operação:** ler o prompt do Patcher e o campo
-   `PatcherPiece.disputed`, achar por que o modelo põe o campo na operação, e propor o conserto.
-3. **P43, o custo sem o fim:** o fim da execução grava o total no YAML e no log. Teste: o total
-   gravado inclui uma chamada feita depois da última gravação do Assembler.
+1. **P41, o laço oscila — investigar a fundo.** Causa desconhecida. Não se sabe por que a
+   revisão volta aos mesmos lugares, nem se o problema está no Reflector, no Validator, no
+   Patcher ou na forma como o documento chega a eles. A investigação começa por uma execução
+   em DEBUG (custa LLM; pode ser a mesma que for medida), lendo rodada a rodada o que a revisão
+   confirmou e o que o Validator pediu no `PatchItem.from`, nos `operationId` e no schema
+   `json-patch`; e pelo log de 25/nov, que está em DEBUG e teve a mesma troca de `operationId`.
+2. **P42, `disputed` dentro da operação — investigar a fundo.** Causa desconhecida. Não se sabe
+   por que o modelo pôs o campo dentro da operação, por que só no PUT, nem por que numa peça sem
+   regra em disputa. A investigação começa pelo que o modelo recebeu e devolveu nessa peça (o
+   log em DEBUG guarda isso) e pelo uso do campo no prompt e no schema da resposta.
+3. **P43, o custo sem o fim — feito (13/dez), não visto numa execução real.** Causa: só a
+   gravação do YAML grava o custo, e a revisão final roda depois da última gravação. O
+   `finish_node` grava o documento de novo com o total do pipeline inteiro, e o log ganha
+   `Finish → run total: …`. Teste: `tests/unit/test_run_total.py`.
 
 ## Passo 3 — A errata do generator (P28)
 

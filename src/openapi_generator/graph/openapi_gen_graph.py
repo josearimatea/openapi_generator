@@ -68,7 +68,14 @@ logger = get_logger(__name__)
 
 
 def finish_node(state: dict, llm=None, retriever=None) -> dict:
-    """Drop this run's specification collection; the document is final.
+    """Record the run's total cost in the document; drop the run's collection.
+
+    The document is written by the Assembler and by the Patcher's corrections,
+    and each write records what the run has spent so far. A run always ends
+    with a review (Reflector and Validator) after the last write, so the figure
+    in the file missed those calls (PROBLEMS P43). Writing the document once
+    more here, after the last call of the run, puts the real total in it, and
+    the log gets the same line.
 
     The Loader indexes the specification into a collection that lasts one run.
     Dropping it only in the CLI's `finally` left one behind for every run of a
@@ -85,6 +92,17 @@ def finish_node(state: dict, llm=None, retriever=None) -> dict:
                        "see x-ai-generation.known-errors")
     elif state.get("known_errors"):
         logger.info(f"Finish → the document follows all {len(state['known_errors'])} known error(s)")
+
+    # The total of the whole run, in the file and in the log (P43). Only when a
+    # document was written: the same file, the same content, the final figure.
+    written = state.get("final_output_path") or ""
+    if written and state.get("final_openapi"):
+        from openapi_generator.nodes.assembler import _write_final_yaml
+        try:
+            _write_final_yaml(state["final_openapi"], written, state.get("rules_bank"),
+                              writer="Finish")
+        except Exception as e:  # the document is already on disk; never fail the run here
+            logger.warning(f"Finish → could not record the run total: {e}")
 
     drop_spec_collection(state.get("spec_collection", ""))
     return {"spec_collection": ""}
