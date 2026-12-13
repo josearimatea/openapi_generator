@@ -48,6 +48,7 @@ State writes (return dict):
 """
 
 import copy
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -104,6 +105,46 @@ class _IndentedDumper(yaml.SafeDumper):
 
     def increase_indent(self, flow=False, indentless=False):
         return super().increase_indent(flow, False)
+
+
+class _StatusCode(str):
+    """A key of a Responses Object that is a status code or a range."""
+
+
+_IndentedDumper.add_representer(
+    _StatusCode,
+    lambda dumper, key: dumper.represent_scalar("tag:yaml.org,2002:str", str(key), style="'"),
+)
+
+_STATUS_CODE = re.compile(r"[1-5](?:[0-9]{2}|XX)")
+
+
+def _quoted_status_codes(node: Any, under_responses: bool = False,
+                         is_components: bool = False) -> Any:
+    """Return a copy of `node` whose status-code keys are written quoted.
+
+    OpenAPI asks for status codes in quotes, for compatibility between JSON and
+    YAML, and the published 3GPP documents write them so ('200', '204'). PyYAML
+    already quotes '200' (it would read back as a number) but not '4XX', so the
+    writer quotes every code and range under `responses` alike; `default` stays
+    bare, as in those documents. Quoting is how the file is written, never
+    something an edit decides (PROBLEMS P36). The state keeps the plain keys.
+    `components.responses` holds names, not codes, and is left as it is.
+    """
+    if isinstance(node, dict):
+        copied = {}
+        for key, value in node.items():
+            if under_responses and _STATUS_CODE.fullmatch(str(key)):
+                key = _StatusCode(str(key))
+            copied[key] = _quoted_status_codes(
+                value,
+                under_responses=key == "responses" and not is_components,
+                is_components=key == "components" and not under_responses,
+            )
+        return copied
+    if isinstance(node, list):
+        return [_quoted_status_codes(item) for item in node]
+    return node
 
 
 def _rule_after_generator_block(text: str) -> str:
@@ -196,7 +237,7 @@ def _write_final_yaml(
         logger.debug(f"Assembler → usage unavailable: {e}")
 
     text = yaml.dump(
-        document,
+        _quoted_status_codes(document),
         Dumper=_IndentedDumper,
         sort_keys=False,
         allow_unicode=True,

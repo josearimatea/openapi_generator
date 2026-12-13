@@ -21,9 +21,14 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-13, noite (passo 6, itens 1 a 9 feitos no código, com testes:
+Última atualização: 2026-12-13, noite, depois da geração de 13/dez (os 7 erros de 11/dez não
+estão no YAML novo, conferido à mão e pela conferência rápida, sem o analysis; P41 o laço oscila
+e não converge, P42 o `disputed` escrito dentro da operação, P43 o custo gravado no YAML sem a
+última revisão; o `$` da chave do callback continua certo, P15).
+Antes: 2026-12-13, noite (passo 6, itens 1 a 9 feitos no código, com testes:
 P34, P36, P35, P15, P31 com alcance reduzido, P39, P37, P38, P40; nada medido ainda; ver PLANO,
-passo 6, "Feito em 13/dez").
+passo 6, "Feito em 13/dez"; depois o P31 completo, como o rulesbank, e o P36 com as aspas
+postas pelo escritor do YAML).
 Antes: 2026-12-13, tarde (P40: erros conhecidos do banco num documento à parte,
 aplicado sempre — a decisão 1 passa a ser corrigida por ele; os outros problemas do banco o
 usuário corrige pela errata; nada se corrige pela spec sozinha; a precedência continua valendo,
@@ -113,6 +118,31 @@ A conferência rápida (`eval/comparison.py`) dá 147/191 (77%) no mesmo YAML. *
 ela compara listas por posição e conta como diferença o que a análise julga equivalente
 (ordem de parâmetros, de `enum` e de `required`, P37). A medida é a do analysis.
 
+**Execução de 13/dez — gerada, ainda não medida.** Mesmo banco, spec e alvo de 25/nov, código
+de `f816be5` mais o P36 (b) (aspas em todo código de status, sem commit na hora da execução).
+Saída `data/outputs/test_pipeline/provmns_20261213_200517.yaml`, log
+`data/outputs/logs/run_provmns_20261213_200517.log` (em nível INFO: o log não tem o texto de cada
+correção, só o lugar; as de 24 e 25/nov foram em DEBUG; a próxima volta a DEBUG). 26 peças,
+118/118 regras cobertas, 16 schemas, todos os do oficial. Laço: **3 rodadas, 1 correção
+pendente, não convergiu** (P41). 57 chamadas, 227 s e US$ 0,175 até a última gravação do YAML;
+a última revisão veio depois e não está somada (P43).
+
+| Os 7 erros de 11/dez (P33) | No YAML de 13/dez |
+|---|---|
+| 1, 2 — `value` em `MoiChange.required` e `PatchItem.required` | sem `value`, como o oficial; o erro conhecido foi aplicado e o Validator descartou as correções que o desfariam (o `MoiChange` em 3 passadas, o `PatchItem` nas 4) (P40) |
+| 3 — `notifyMOICreation` com `application/json: {}` | `$ref` para `NotifyMoiCreation` (P34) |
+| 4, 5 — `requestBody.required` faltando em 2 callbacks | `required: true` nos 5 (P35) |
+| 6, 7 — `$request: {}` sobrando | não existe (P36) |
+
+O corpo dos 5 callbacks é igual ao do oficial; a chave é `{$request.body#/…}` e a do oficial
+`{request.body#/…}` — o `$` é o certo pela norma (P15). Conferido também: o `servers` com os
+três `default` vazios e a lacuna explicada na `description` (P38); as respostas de erro apontam
+para os tipos de erro da TS 28.623 (P9); as chaves de status saem `'200'`, `'204'`, `'4XX'`,
+`'5XX'` e `default` sem aspas (P36). Conferência rápida (P37): contrato 168/191 (88%), igual à de
+25/nov depois do P37; saíram os 2 extras errados (`value`), entraram 9 extras — 3 são as correções
+dos callbacks (contadas como extra só pela chave com `$`) e 6 o registro dos erros conhecidos em
+`x-ai-generation`. Nada disso é medida: o julgamento é do analysis, ainda não rodado.
+
 A coluna de 20/set é a execução mais saudável até aqui — o laço converge
 sozinho pela primeira vez, sem `$ref` quebrado e sem corrupção estrutural — e
 mesmo assim o contrato **caiu 4 pontos**. As duas causas estão medidas e
@@ -182,25 +212,29 @@ bancos parciais (29/out), e a análise a marca como "não pedida": fica para dep
 ## Em aberto (13/dez)
 
 Só isto falta. Cada linha tem a entrada própria abaixo; o PLANO diz a ordem. Tudo o mais está
-em "Resolvidos", com o motivo de cada fechamento, ou em "Não são defeitos".
+em "Resolvidos", com o motivo de cada fechamento, ou em "Não são defeitos". "Conferido" quer
+dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 
 | Item | O que falta | Estado | PLANO |
 |---|---|---|---|
-| P33 | nenhuma decisão pendente (as cinco decididas em 11 e 13/dez); os consertos estão no passo 6 | decidido | "Decisões" |
-| P34 | passar `openapi_mapping.references` ao Patcher (o corpo `{}` do `notifyMOICreation`) | feito (13/dez), não medido | passo 6.1 |
-| P36 | a edição achar o lugar escrito entre aspas ou sem `{}`; pedidos só de serialização do YAML. Sozinho, teria consertado os erros 3, 4 e 5 | feito (13/dez), não medido; serialização só por prompt | passo 6.2 |
-| P35 | o guia manda `required: true`, e o modelo não escreveu em 2 dos 5 callbacks; a revisão pediu e a edição se perdeu (P36) | feito (13/dez), não medido | passo 6.3 |
-| P15 | a chave do callback: o `$` sai de uma regra explícita do guia, não do exemplo do prompt | feito (13/dez), não medido | passo 6.4 |
-| P37 | a conferência rápida compara por posição: `enum`/`required` como conjuntos, parâmetros por (`in`, `name`) | feito (13/dez) | passo 6.7 |
-| P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | feito (13/dez), não medido | passo 6.8 |
-| P40 | erros conhecidos do banco num documento à parte, aplicado sempre (o `value` no `required` de `MoiChange` e `PatchItem`) | feito (13/dez), não medido | passo 6.9 |
+| P33 | os 7 erros de 11/dez; nenhuma decisão pendente | consertado e conferido (13/dez): nenhum dos 7 está no YAML; falta medir | "Decisões" |
+| P34 | passar `openapi_mapping.references` ao Patcher (o corpo `{}` do `notifyMOICreation`) | feito e conferido (13/dez); falta medir | passo 6.1 |
+| P36 | a edição achar o lugar escrito entre aspas ou sem `{}`; pedidos só de serialização do YAML | feito e conferido (13/dez): sem `$request: {}`; o escritor do YAML põe aspas em todo código e faixa; falta medir | passo 6.2 |
+| P35 | o guia manda `required: true`, e o modelo não escreveu em 2 dos 5 callbacks | feito e conferido (13/dez): `required: true` nos 5; falta medir | passo 6.3 |
+| P15 | a chave do callback: o `$` sai de uma regra explícita do guia, não do exemplo do prompt | feito e conferido (13/dez): `{$request.body#/…}` nos 5, o certo pela norma; falta medir | passo 6.4 |
+| P37 | a conferência rápida compara por posição: `enum`/`required` como conjuntos, parâmetros por (`in`, `name`) | **fechado** (13/dez): é instrumento daqui, testado; não precisa de medição | passo 6.7 |
+| P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | feito e conferido (13/dez); falta medir | passo 6.8 |
+| P40 | erros conhecidos do banco num documento à parte, aplicado sempre | feito e conferido (13/dez): aplicado, e o fim registra que o documento segue os 2; falta medir | passo 6.9 |
+| P31 | as specs citadas como contexto da peça; as buscas em duas fontes, como o rulesbank | feito (13/dez), sonda sem LLM; no log, a 32.158 chega ao `MoiChange`, ao GET e ao `servers`; efeito não medido | passo 6.5 |
+| P39 | regra reprovada pelo banco ia ao descarte pela nota, e a nota era lida do campo errado | feito (13/dez); nesta execução nenhuma regra ficou em disputa (todas `validated`), então não foi exercido | passo 6.6 |
+| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto (novo, 13/dez)**, causa não achada: falta o log em DEBUG | — |
+| **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **aberto (novo, 13/dez)**, causa provável no prompt | — |
+| **P43** | o custo gravado no YAML não inclui o que vem depois da última gravação | **aberto (novo, 13/dez)**, causa achada | — |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
-| P31 | as specs que a cláusula de origem cita (a 32.158 na `3gpp_rel18_all`) como contexto da peça | feito (13/dez), como o rulesbank (spec da coleção da execução, indexada como o corpus — por cláusula, híbrida, sem repetição —, + corpus sem ela; nenhum anexo em busca alguma), não medido | passo 6.5 |
-| P39 | regra reprovada pelo banco é descartada pela nota (deve ir a revisão), e a nota é lida do campo errado | feito (13/dez), não medido | passo 6.6 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
 | P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
 | P25 | README, NODES.md e docstrings no desenho atual | aberto | "Depois" |
-| P8, P9 | duas checagens determinísticas, como guarda (sem erro em 25/nov) | aberto | "Depois" |
+| P8, P9 | duas checagens determinísticas, como guarda (sem erro em 25/nov nem em 13/dez) | aberto | "Depois" |
 
 Também em aberto, mas não é defeito: a medição é de **uma** execução, de **uma** MnS, com um
 juiz ainda não calibrado por uma pessoa (a calibração é do `openapi_analysis`).
@@ -748,6 +782,60 @@ Os outros casos errados do §5.8 já não chegam ao documento: o `Scope.required
 `Resource` sem `oneOf` (consertados no banco de 18/nov). A regra geral do §5.6 ("`M` sozinho
 não decide": é suporte, não presença) entra só como explicação das entradas, nunca aplicada
 sozinha.
+
+---
+
+## P41–P43 — A geração de 13/dez (13/dez/2026)
+
+### P41 — O laço de correção oscila e não converge
+
+**O que acontece.** Em 3 rodadas, a correção desfaz e refaz os mesmos lugares, e termina com 1
+correção pendente (`Routing → done with 1 fix(es) outstanding`):
+
+| Lugar | Rodada 1 | Rodada 2 | Rodada 3 | No fim |
+|---|---|---|---|---|
+| `components.schemas.PatchItem.properties.from` | — | removido | posto de volta | presente, como o oficial |
+| `paths./{className}={id}.put.operationId` | — | trocado | trocado de novo | `modifyMoiAttributes` |
+| `paths./{className}={id}.patch.operationId` | trocado | trocado de novo | — | `patchMoiAttributes` |
+| schema do `json-patch` do PATCH (os dois media types) | — | `type` e `items` | o `schema` inteiro | igual ao oficial |
+
+O de 25/nov fez o mesmo com os `operationId` (o PUT para `modifyMoiAttributes`, depois o PATCH
+para `modifyMoiAttributesPatch`) e também não convergiu. O oficial não tem `operationId`.
+
+**De onde vem.** Não achado. O log desta execução está em INFO e não tem o texto de cada
+problema confirmado nem de cada correção, só o lugar; sem isso, qualquer causa seria suposição.
+
+**A fazer.** Rodar a próxima execução em DEBUG e ler, rodada a rodada, o que o Reflector
+confirmou e o que o Validator pediu em cada um desses lugares.
+
+### P42 — O Patcher escreve `disputed` dentro da operação
+
+**O que acontece.** Na peça PUT, as duas tentativas devolveram o campo `disputed` **dentro** da
+operação (`paths./{className}={id}.put.disputed`), não no campo da resposta. A checagem de forma
+acusou nas duas (`disputed is not a field of an Operation`), a peça entrou depois da última
+tentativa, e o Assembler tirou o campo (`shape error`). O documento saiu certo; custou uma
+chamada a mais e uma peça aceita com erro de forma. A peça PUT não tinha regra em disputa
+(`6 validated, 0 disputed`), e nas outras 25 peças não aconteceu.
+
+**De onde vem.** O campo é novo (`PatcherPiece.disputed`, `de8297d`, P39). A causa provável está
+no prompt do Patcher, que pede para "say what you decided in `disputed`" ao lado do texto da
+operação; não foi confirmado.
+
+### P43 — O custo gravado no YAML não inclui o fim da execução
+
+**O que acontece.** O bloco `x-ai-generation.usage` registra 57 chamadas e US$ 0,175, mas a
+revisão e a validação depois da rodada 3 (Reflector por operação, sobre o documento, Validator)
+rodaram depois da última gravação e não estão somadas. O total real é maior e não aparece em
+lugar nenhum: o log também só mostra o que o Assembler soma.
+
+**De onde vem (achado).** Só o Assembler grava o `usage` (`nodes/assembler.py`), a cada peça e a
+cada correção. Uma execução termina por uma revisão (sem correção ou com o limite de rodadas),
+e depois dela nada grava: nem o `finish_node` nem o `main.py`. Vale para as execuções
+anteriores também, conferido nos logs: em 24/nov a última gravação (US$ 0,2136, 50 chamadas) foi
+39 s antes do fim; em 25/nov (US$ 0,1495, 56 chamadas), 56 s antes; em 13/dez (US$ 0,1748, 57
+chamadas), 29 s antes. Os custos registrados aqui para essas execuções são, portanto, mínimos.
+
+**A fazer.** O fim da execução grava o total no YAML (e no log).
 
 ---
 

@@ -18,10 +18,11 @@ Regras de trabalho, valem para todos os passos:
 
 Os pontos marcados **a decidir** esperam o usuário antes de o passo começar.
 
-**O que falta (13/dez, noite):** do passo 6, gerar e medir (item 10, custa LLM, espera o ok) e
-registrar o resultado (item 11); depois o passo 3 (adiado) e "Depois". Os itens 1 a 9 do passo 6
-estão feitos no código, com testes, e ainda não medidos. As decisões
-estão todas tomadas ("Decisões"). Os passos concluídos estão em "Feitos", no fim, como registro.
+**O que falta (13/dez, depois da geração):** do passo 6, medir pelo `openapi_analysis` a
+geração de 13/dez (item 10, custa LLM, espera o ok); o passo 7, os problemas que a geração
+mostrou (P41–P43); depois o passo 3 (adiado) e "Depois". Os itens 1 a 9 do passo 6 estão feitos
+(`de8297d`, `f816be5` e o P36 (b)); a geração de 13/dez foi feita e conferida à mão — nenhum dos
+7 erros de 11/dez está no YAML —, mas não medida. As decisões estão todas tomadas ("Decisões"). Os passos concluídos estão em "Feitos", no fim, como registro.
 
 ---
 
@@ -50,9 +51,11 @@ Detalhe no P33 do PROBLEMS.
 
 ## Passo 6 — Os erros da medição de 11/dez (P33–P40)
 
-**Estado (13/dez, noite):** itens 1 a 9 feitos no código, com testes (191 passam), sem
-commit ainda; **nada disso foi medido**. Falta o item 10 (gerar e medir, com ok explícito) e o
-11. O que cada item virou, e onde se afastou do texto abaixo, está em "Feito em 13/dez", no fim
+**Estado (13/dez, noite):** itens 1 a 9 feitos no código, com testes (199 passam), commits
+`de8297d` (itens 1 a 9), `f816be5` (P31 como o rulesbank) e o do P36 (b). Item 10: **gerado**
+(`provmns_20261213_200517.yaml`, com ok do usuário) e conferido à mão, **não medido** — a
+medição pelo `openapi_analysis` espera o ok. Item 11: registrado (PROBLEMS, "Execução de
+13/dez" e P41–P43; RASTREIO, 13/dez, fim). O que cada item virou, e onde se afastou do texto abaixo, está em "Feito em 13/dez", no fim
 do passo.
 
 1. **P34, `references` ao Patcher:** o bloco de cada regra passa a levar
@@ -133,6 +136,16 @@ do passo.
    errado.
 11. Registrar no PROBLEMS e no RASTREIO, com o commit de cada item.
 
+**A geração de 13/dez (item 10, primeira metade):** mesmo banco, spec e alvo de 25/nov; 57
+chamadas, 227 s, US$ 0,175 (sem a última revisão, P43); 3 rodadas, 1 correção pendente. No
+YAML, conferido à mão e pela conferência rápida: os 7 erros de 11/dez não estão (os 2 `value`
+saíram pelo P40, o corpo do `notifyMOICreation` tem o `$ref` pelo P34, os 5 callbacks têm
+`required: true` pelo P35, não há `$request: {}` pelo P36); o corpo dos callbacks é igual ao do
+oficial, com a chave `{$request.body#/…}` (o `$` é o certo pela norma, P15); contrato 168/191
+(88%) na conferência rápida, como em 25/nov. A geração mostrou P41 (o laço oscila), P42
+(`disputed` dentro da operação) e P43 (o custo sem o fim), no passo 7. Detalhe no PROBLEMS,
+"Execução de 13/dez". Falta a outra metade: medir.
+
 **Feito em 13/dez (itens 1 a 9; sem gerar, sem medir):**
 
 1. **P34:** o bloco da regra ganha a linha `references`, com o alvo do `$ref`
@@ -142,7 +155,9 @@ do passo.
 2. **P36:** o `_locate` acha a chave escrita entre aspas (`'{$request…}'`, como o YAML a mostra)
    ou sem as chaves (`$request.…`), só quando uma única chave casa; uma chave nova é criada sem
    aspas. Os pedidos só de serialização (pôr `4XX` entre aspas) **são descartados pelos prompts**
-   (Validator e correção), não por código. Ver a nota abaixo.
+   (Validator e correção), não por código; e o escritor do YAML (Assembler) põe aspas em todo
+   código e faixa sob `responses` (`'200'`, `'4XX'`; `default` sem aspas; `components.responses`,
+   que tem nomes, fica como está), o que tira o motivo do pedido. Ver a nota abaixo.
 3. **P35:** `utils/request_body.py` completa `required: true` (primeiro, como o oficial) em todo
    corpo sem `required`, nas peças de operação e de callback. Corpo opcional só por sinal
    estruturado: uma regra que mapeia `requestBody.required` como falso; o texto da regra não é
@@ -209,11 +224,28 @@ do passo.
    cada entrada. Ações: `remove_value`, `remove`, `set`. Aplicado ao YAML de 25/nov (sem LLM),
    deixa `MoiChange.required` e `PatchItem.required` iguais ao oficial.
 
-**Nota sobre o P36, a decidir:** os pedidos "pôr `4XX` entre aspas" vinham de um texto real da
+**Nota sobre o P36 (decidido em 13/dez: o escritor põe as aspas):** os pedidos "pôr `4XX` entre aspas" vinham de um texto real da
 norma: o OpenAPI 3.0 diz que o código de status "MUST be enclosed in quotation marks" no YAML, e
 o oficial escreve `'200'`. Hoje o escritor do YAML põe aspas só onde o YAML exige (`'200'` sim,
-`4XX` não). Segui o plano (descartar o pedido); a alternativa é o escritor pôr aspas em todo
-código de status, o que atende a norma e tira o motivo do pedido.
+`4XX` não). Segui o plano (descartar o pedido) e deixei a alternativa ao usuário: o escritor pôr aspas em
+todo código de status, o que atende a norma e tira o motivo do pedido. O usuário escolheu a
+alternativa: `nodes/assembler.py` (`_quoted_status_codes`) põe aspas, só no arquivo gravado, em
+toda chave de `responses` que é código ou faixa; o estado guarda as chaves como estão. Nenhum
+YAML oficial do workspace tem `4XX` para comparar; os oficiais têm `'200'`/`'204'` com aspas e
+`default` sem, e é o que o escritor segue. Teste: `tests/unit/test_status_code_quoting.py`.
+
+## Passo 7 — O que a geração de 13/dez mostrou (P41–P43)
+
+**Estado (13/dez):** registrado, nada feito; a ordem e o desenho de cada um esperam o usuário.
+
+1. **P41, o laço oscila:** a causa não foi achada, porque o log de 13/dez está em INFO. Primeiro
+   passo: a próxima execução em DEBUG (custa LLM; pode ser a mesma que for medida) e a leitura,
+   rodada a rodada, do que a revisão confirmou e do que o Validator pediu no `PatchItem.from`,
+   nos `operationId` e no schema `json-patch`. O conserto se decide depois disso.
+2. **P42, `disputed` dentro da operação:** ler o prompt do Patcher e o campo
+   `PatcherPiece.disputed`, achar por que o modelo põe o campo na operação, e propor o conserto.
+3. **P43, o custo sem o fim:** o fim da execução grava o total no YAML e no log. Teste: o total
+   gravado inclui uma chamada feita depois da última gravação do Assembler.
 
 ## Passo 3 — A errata do generator (P28)
 

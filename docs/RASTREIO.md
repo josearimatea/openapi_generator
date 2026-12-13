@@ -1453,5 +1453,37 @@ rulesbank já resolve isso, e a coleção da execução passou a usar o mesmo `q
 (cláusula por trecho, denso + BM25 com RRF, id pelo conteúdo), com anexos fora de todas as
 buscas, pela decisão de nunca usá-los. O segundo é o P36: os pedidos de pôr `4XX` entre aspas tinham base — a
 norma OpenAPI manda pôr aspas no código de status — e o plano mandava descartá-los; foram
-descartados pelos prompts, e a alternativa (o escritor do YAML pôr as aspas) ficou anotada.
+descartados pelos prompts, e a alternativa (o escritor do YAML pôr as aspas) ficou anotada. O
+usuário escolheu a alternativa: o Assembler grava todo código e faixa de `responses` entre aspas,
+como os oficiais gravam `'200'`, e `default` sem.
 
+
+## 13/dez/2026 (fim) — a geração, e o `$` que o oficial não tem
+
+Com o ok do usuário, o YAML foi gerado de novo com as mesmas entradas de 25/nov (PROBLEMS,
+"Execução de 13/dez"). Nenhum dos 7 erros de 11/dez aparece no YAML gerado, mas isso foi
+conferido à mão e pela conferência rápida, sem o `openapi_analysis`; ainda não é uma medição.
+Os dois `value` saíram pelo documento de erros conhecidos, que o Validator também protegeu,
+descartando as correções que os desfariam; o corpo do `notifyMOICreation` ganhou o `$ref`; os
+cinco callbacks têm `required: true`; e o `$request: {}` não voltou.
+
+Ao comparar os callbacks com o oficial, sobrou uma única diferença: a chave. Escrevemos
+`{$request.body#/…}`, e o oficial escreve `{request.body#/…}`. O usuário perguntou se o `$`
+está certo. Está. No OpenAPI 3.0, a chave de um callback é uma expressão de tempo de execução,
+e essa expressão precisa começar com `$`: `$url`, `$method`, `$statusCode`, `$request.…` ou
+`$response.…`. O exemplo da própria norma é `{$request.body#/callbackUrl}`. Sem o `$`,
+`{request.body#/…}` não é uma expressão: o cliente a leria como texto literal da URL. Então o
+oficial da 3GPP está errado nesse ponto, e a chave continua com `$`. Isso já estava decidido no
+PROBLEMS, no P15. A conferência rápida conta os callbacks como "extra" só por essa chave; é o
+custo de comparar com um oficial que erra, e não um defeito do gerado.
+
+A geração mostrou três problemas novos (PROBLEMS, P41–P43; PLANO, passo 7). O laço de correção
+desfez e refez os mesmos lugares — o `PatchItem.from`, os `operationId`, o schema do
+`json-patch` — e terminou sem convergir, como em 25/nov; a causa não pôde ser lida, porque esta
+execução rodou com o log em INFO, que guarda o lugar de cada correção mas não o motivo. A
+próxima vai em DEBUG. O Patcher escreveu o campo novo `disputed` dentro da operação PUT nas duas
+tentativas, numa peça sem regra em disputa, e foi o Assembler que o tirou. E o custo gravado no
+YAML não inclui a última revisão, porque só o Assembler grava o total; conferido nos logs, isso
+vale também para 24 e 25/nov, cujos custos registrados aqui são mínimos. Nesse ponto houve um
+erro na conversa: comparei os US$ 0,175 de hoje com os US$ 0,214 que atribuí a 25/nov, mas esse
+é o custo de 24/nov; o de 25/nov foi US$ 0,149, então a execução de hoje custou um pouco mais.
