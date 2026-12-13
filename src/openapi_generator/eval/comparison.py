@@ -1,6 +1,20 @@
 """
 Compare a generated OpenAPI document against a reference one.
 
+What this is for: a quick, local check between runs. It costs nothing (no LLM)
+and nothing in the pipeline imports it; it answers "did this run get better or
+worse than the last one?" before paying for a real measurement. It is NOT the
+measurement. The measurement of a generated document is the openapi_analysis
+repository's, which judges each difference with the 3GPP and OpenAPI texts and
+applies the decisions recorded in its RULES documents (prose is never an error,
+an equivalent form counts as right, and so on). This module only matches leaves.
+Its numbers are therefore never quoted as a result; see docs/PROBLEMS.md, P37.
+
+Lists are flattened by index, so `parameters`, `enum` and `required` written in
+another order count as differences, although OpenAPI gives them no order that
+matters (a parameter is identified by `in` and `name`). Comparing those as the
+analysis does is planned in docs/PLANO.md, step 6.
+
 A single "how many leaves match" score is misleading, because it weighs a
 hand-written sentence the same as a type: descriptions that say the right thing
 in different words drag the number down while nothing is actually wrong. So the

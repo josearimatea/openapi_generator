@@ -50,6 +50,12 @@ Registro de atualizações:
   edição; a Phase C saiu.
 - 2026-11-25 — execução com o P32: 77% de contrato (59% em 24/nov), os 16 schemas, válido; o
   laço ainda não converge por correções que não se aplicam.
+- 2026-12-11 — a execução de 25/nov medida pelo `openapi_analysis`: 97,6% do oficial
+  reproduzido certo, 7 erros, com causa achada (P33–P38); o PROBLEMS e o PLANO reorganizados
+  para mostrar só o que falta; decisões 2 a 5 investigadas na norma, nos YAMLs e na spec.
+- 2026-12-13 — a precedência ordena decisões, não erros: os erros conhecidos do banco vão num
+  documento à parte, aplicado sempre (P40); nada se corrige pela spec sozinha; nenhuma regra é
+  descartada pela nota (P39); as specs citadas entram no contexto, como no rulesbank.
 
 ---
 
@@ -1375,3 +1381,48 @@ endereço que a regra já traz, e torna desnecessária a única decisão de LLM 
 nesta execução errou o `NotifyEvent`. O custo é ter mais chamadas, menores, e uma mudança
 de desenho que precisa ser medida contra esta execução, porque o P1 já mostrou que mexer na
 distribuição das regras pode derrubar o resultado.
+
+## 11–13/dez/2026 — a medição de verdade, e a diferença entre decidir e corrigir
+
+A execução de 25/nov, a primeira com uma peça por chamada, foi medida pelo `openapi_analysis`
+em 11/dez: 97,6% do oficial reproduzido certo e 97,8% do gerado certo, contra os 77% que a
+conferência rápida daqui dava ao mesmo YAML. Os dois números não se contradiziam; mediam coisas
+diferentes. A conferência rápida compara listas pela posição, e quase toda a distância era a
+ordem de parâmetros, de `enum` e de `required`, que o OpenAPI não considera. Ela continua
+existindo, como conferência local e grátis entre execuções, com o propósito escrito no próprio
+módulo, mas deixa de ser citada como número.
+
+Os 7 erros que a análise achou tinham causas que não estavam à vista. Três deles (o corpo `{}`
+de um callback e o `required: true` que faltou em dois) tinham sido pedidos pela própria
+revisão na primeira rodada; as correções se perderam porque o Validator escreveu o lugar com a
+chave do callback entre aspas, e o código, corretamente, não achou o lugar. O `$` na chave dos
+callbacks, que a análise julgou melhor que o oficial, não era escolha do modelo: vinha do
+exemplo do nosso prompt, contra a regra do banco. E o `required: true` que faltou já era
+convenção do guia; o modelo só não a cumpriu em dois de cinco callbacks. Em cada caso a decisão
+saiu de olhar a norma OpenAPI, os YAMLs oficiais e a spec, e não da primeira explicação: a
+chave com `$` é a gramática da norma (o 3GPP inteiro escreve sem); o `required` do corpo está em
+28 dos 29 corpos oficiais e passa a ser completado pelo código, sem rodada de revisão só para
+ele; o `default` vazio do `servers` fica, porque a spec só dá exemplos, com a lacuna explicada
+no próprio documento.
+
+Dois erros restavam, e eram do banco: o `value` no `required` de `MoiChange` e `PatchItem`. A
+tabela da spec marca `value` com "M", e o banco leu "M" como presença; é suporte. A TS 32.158
+diz que num `remove` o `value` não vem. O banco está fechado, e lá o usuário aceitou o resíduo.
+A primeira resposta daqui foi que a precedência (errata > banco > spec) mandava escrever a
+regra e esperar a errata. O usuário apontou o que faltava nesse raciocínio: precedência é para
+decisões, e erro não é decisão. Um erro que as decisões do projeto já julgaram, com evidência,
+pode ser corrigido sem passar por cima de ninguém. Daí o documento de erros conhecidos: do
+projeto, um por spec, aplicado sempre, cada entrada com a decisão que a julgou, o texto
+normativo e o oficial. Os problemas do banco que ninguém julgou ainda continuam com o usuário,
+pela errata.
+
+A tentação seguinte foi deixar a spec achar ou corrigir os erros sozinha, agora que as specs
+citadas (a 32.158 estava indexada na coleção de todas as séries, que o rulesbank já usava e o
+generator não) passam a entrar no contexto. Foi descartada pelos números do próprio projeto: o
+juiz do analysis errou 16 de 33 julgamentos antes da revisão humana de 09/nov; os revisores do
+banco leram a mesma spec e deram nota 1,0 ao `value` no `required`; e o rulesbank já tinha
+tentado decidir presença pelo texto e revertido. Pela mesma evidência, a nota do banco não
+indica acerto, e o generator deixa de descartar regras por ela: a reprovada vai à revisão, a
+aprovada segue. Ficou também registrado que a precedência, decidida em novembro, não estava
+escrita em nenhum prompt; passa a estar, para que um trecho da spec no contexto não leve o
+modelo a mudar uma regra por conta própria, como o exemplo do prompt o levou a escrever o `$`.

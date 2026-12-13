@@ -18,9 +18,183 @@ Regras de trabalho, valem para todos os passos:
 
 Os pontos marcados **a decidir** esperam o usuário antes de o passo começar.
 
+**O que falta (13/dez):** o passo 6, o passo 3 (adiado) e "Depois", nesta ordem. As decisões
+estão todas tomadas ("Decisões"). Os passos concluídos estão em "Feitos", no fim, como registro.
+
 ---
 
-## Passo 1 — Desfazer o P26
+## Decisões (11 e 13/dez)
+
+Detalhe no P33 do PROBLEMS.
+
+1. ~~**`required` com `value` em `MoiChange` e `PatchItem`**~~ — **decidida (13/dez): erro
+   conhecido, corrigido pelo documento de erros conhecidos (P40).** O erro é do banco (o "M" da
+   tabela é suporte, não presença; TS 32.158 §6.3.3) e foi decidido como errado no analysis
+   (`RULES_rules_bank.md` §5.8). A precedência continua valendo: ela ordena decisões, não
+   erros. Os outros problemas do banco o usuário corrige pela errata (passo 3); nada se corrige
+   pela spec sozinha. Passo 6, item 9. Detalhe no P33 e no P40.
+2. ~~**`$` na chave do callback**~~ — **decidida (11/dez): com `$`, por regra explícita no
+   guia** (norma OpenAPI: a chave é expressão em tempo de execução, e pela ABNF ela começa com
+   `$`; o `$` de hoje vinha do exemplo do prompt). Passo 6, item 4. Detalhe no P15.
+3. ~~**`requestBody.required`**~~ — **decidida (11/dez): nada a decidir.** O guia já manda
+   `required: true` (28 dos 29 corpos oficiais também); a revisão pediu, e a edição se perdeu
+   pelo P36. Passo 6, item 3: o Patcher completa o campo em código; o Reflector e o Validator
+   não o cobram. Detalhe no P35.
+4. ~~**Conferência rápida (`eval/comparison.py`)**~~ — **decidida (11/dez): alinhar só o barato e
+   nunca citá-la como medida** (é local e grátis; a medida é a do analysis). O propósito ficou
+   na docstring do módulo. Passo 6, item 7. Detalhe no P37.
+5. ~~**`servers` com `default` vazio (P38)**~~ — **decidida (11/dez): manter o vazio, com a lacuna
+   explicada na `description`.** Passo 6, item 8. Detalhe no P38.
+
+## Passo 6 — Os erros da medição de 11/dez (P33–P40)
+
+**Estado:** a começar (11/dez). Nenhum item depende de decisão.
+
+1. **P34, `references` ao Patcher:** o bloco de cada regra passa a levar
+   `openapi_mapping.references` (o schema que a regra nomeia), como os outros campos do
+   mapeamento. Teste: as 11 regras de `request_body` do banco de 18/nov chegam ao prompt com o
+   nome do schema.
+2. **P36, o lugar da correção:** desenhar, com teste, como uma edição acha a chave que o
+   Validator escreveu entre aspas ou sem as chaves `{}`, e o que fazer com pedidos que são só
+   de serialização do YAML (pôr `4XX` entre aspas). O `$request: {}` já está consertado
+   (`d56b0e2`). **É o item de maior efeito no laço:** na rodada 1 a revisão pediu as
+   correções dos erros 3, 4 e 5, e todas se perderam aqui.
+3. **P35, `requestBody.required` no Patcher (decisão do usuário, 11/dez):** ao pôr a peça, o
+   código do Patcher completa `required: true` num `requestBody` que não o tem, quando nenhuma
+   regra diz que o corpo é opcional. Sem chamada nova e sem rodada de correção: é a convenção
+   que o guia já dá, aplicada em código. O Reflector e o Validator não cobram esse campo (o
+   código já o garante, e uma rodada só para isso não compensa). Determinístico e geral.
+   Teste: corpo sem `required` sai com `required: true`; com `required` escrito, ou com uma
+   regra que diz que é opcional, fica como está.
+4. **P15, `$` na chave do callback:** o guia passa a dizer que a chave é a expressão da regra
+   na gramática do OpenAPI (`$request.…`), acrescentando o `$` se a regra o omite, sem mudar o
+   resto da expressão; o exemplo da tarefa de callback em `patcher_prompts.py` fica coerente
+   com isso. Teste: a instrução chega à peça de callback.
+5. **P31, as specs citadas (decisão do usuário, 11/dez), como o rulesbank faz:**
+   - o corpus passa a ser a primeira coleção que existir de `["3gpp_rel18_all",
+     "3gpp_rel18_28"]` (o `GPP_CORPUS_COLLECTIONS` do rulesbank), em vez de só a
+     `3gpp_rel18_28`;
+   - a spec que está sendo gerada sai **inteira** do corpus (hoje sai só o anexo, P24): o texto
+     dela vem das seções do Loader, e outra versão dela no corpus traria texto de outro release;
+   - o código acha nas cláusulas de origem da peça as specs citadas ("TS 32.158 [15]" →
+     `32158`, como o `spec_number_of` de lá) e busca em cada uma com filtro por `spec_number` e
+     `annex: False`, pela consulta da peça; o resultado entra no prompt como contexto, separado
+     das cláusulas de origem, com limite de tamanho;
+   - alcance: as peças do Patcher, o passo de `servers` e, por tabela, a revisão por operação;
+   - **não muda a precedência:** a spec citada é contexto; a regra do banco continua acima dela;
+   - **a precedência passa a ser escrita nos prompts (decisão do usuário, 13/dez):** hoje nenhum
+     prompt a diz (conferido no Patcher, no Reflector e no Validator), e ela só existe no plano da
+     errata (passo 3). Uma linha comum, em todos os nós com LLM que leem regras e trechos da spec
+     (Planner, Patcher, Reflector, Validator): a regra do banco vence o texto da spec gerada e o
+     das specs citadas, que vence o YAML legado, que vence as convenções; um trecho que contradiz
+     uma regra não muda o que se escreve, e uma revisão não pede para mudar a regra por causa
+     dele. Quando o passo 3 vier, a errata entra no topo dessa mesma linha. Teste: a linha chega
+     a todos esses prompts. Sem ela, a 32.158 no contexto pode levar o modelo a tirar o `value`
+     por conta própria, como o exemplo do prompt o levou a escrever o `$`;
+   - testes: a citação vira o número certo; a busca leva o filtro; a spec gerada fica fora do
+     corpus; sem citação, nada muda no prompt;
+   - **cuidado de medição:** muda o contexto de todas as peças (o P1 mostrou que isso pode
+     mudar o resultado); entra na mesma regeração, mas a comparação de 11/dez tem de olhar se
+     algo certo virou errado.
+6. **P39, nenhuma regra é descartada pela nota (decisão do usuário, 13/dez):** a regra reprovada
+   pelo banco deixa de ser descartada (o caso `drop` de `_rule_verdict` sai) e vai sempre a
+   `review`, com a nota, a objeção da validação e o raciocínio do revisor; o Patcher decide se
+   inclui, e a decisão fica registrada. A regra aprovada continua `ok`, qualquer que seja a nota.
+   A nota passa a ser lida de `reflector_score` (o campo que o banco grava), aceitando
+   `reflection_confidence` se existir. Teste: uma regra reprovada com sugestão de descarte e nota
+   baixa chega ao prompt como `review`, com a nota; uma aprovada com nota baixa chega como `ok`.
+7. **P37, conferência rápida:** comparar `enum` e `required` como conjuntos e os parâmetros por
+   (`in`, `name`), em `eval/comparison.py`. Teste: a mesma lista em outra ordem dá igual; um
+   parâmetro trocado de lugar dá igual; um valor diferente continua diferença.
+8. **P38, `servers`:** o `default` vazio fica; o código acrescenta à `description` de cada
+   variável com `default` vazio uma frase fixa (a spec não dá o valor; depende da instalação),
+   como o `placeholder_servers`. Teste: variável vazia ganha a frase; com valor, não muda.
+9. **P40, o documento de erros conhecidos (decisão do usuário, 13/dez):**
+   - um documento do projeto por spec, versionado fora de `data/inputs/` (que não é
+     versionado), escolhido pelo número da spec gerada e lido sempre;
+   - cada entrada diz o lugar, a correção e a evidência (a decisão do analysis ou do rulesbank,
+     o texto normativo, o oficial); formato estruturado e aplicado pelo código (recomendado; a
+     confirmar ao começar o item);
+   - aplicado depois que o Patcher põe as peças, antes da revisão; o Reflector e o Validator
+     não pedem de volta o que uma entrada corrigiu;
+   - uma checagem confere, no fim, que o documento segue cada entrada, e registra no
+     `x-ai-generation` as entradas aplicadas;
+   - entradas de hoje: tirar `value` de `MoiChange.required` e de `PatchItem.required`;
+   - testes: a entrada é aplicada; uma entrada cujo lugar não existe é registrada, não aplicada;
+     sem documento para a spec, nada muda.
+10. **Gerar de novo e medir pelo `openapi_analysis`** (custa LLM nos dois repositórios; precisa
+   de ok explícito). Comparar com a medição de 11/dez campo a campo: os 7 erros devem sumir (os
+   5 do generator pelos itens 1 a 4, os 2 do banco pelo item 9), e nada certo pode virar
+   errado.
+11. Registrar no PROBLEMS e no RASTREIO, com o commit de cada item.
+
+## Passo 3 — A errata do generator (P28)
+
+**Estado:** decidido (24/nov), adiado por decisão do usuário. **Nota (11/dez):** é a única via
+para os dois erros que vêm do banco fechado (`required` com `value` em `MoiChange` e
+`PatchItem`, R3). *Substituída em 13/dez:* esses dois são erros conhecidos e saem pelo
+documento de erros conhecidos (P40, passo 6, item 9). A errata fica para as escolhas do usuário
+e para os problemas do banco que ele achar; a precedência sem a errata já entra nos prompts no
+passo 6, item 5.
+
+1. **Entrada:** `--aux PATH…` no `main.py`. O Loader lê os arquivos, corta cada um em 16.000
+   caracteres (como o rulesbank), registra o corte no log e grava o texto no estado
+   (`user_errata`, declarado no `OpenAPIGenState`, senão o LangGraph o descarta).
+2. **Bloco comum:** um `ERRATA_BLOCK` só, escrito uma vez, com:
+   - a precedência: a errata do usuário acima de tudo; depois banco > texto da spec > YAML
+     legado > convenções;
+   - "uma escolha que segue a errata está certa; onde ela cala, não decide nada";
+   - "cada entrada vale só para o que nomeia" (aviso do N.38b do rulesbank);
+   - "o YAML tem de sair válido".
+3. **Versão com errata de cada prompt:** montada pelo código, como o prompt de hoje mais o
+   bloco, nunca como cópia à mão. Sem errata, o prompt fica exatamente como está. Entram todos
+   os nós com LLM:
+   - Loader: capa (`info`) e `servers`;
+   - Planner: Pass 1, Phase A (a Phase C saiu com o P32);
+   - Patcher: construção (cada peça) e correção (edições);
+   - Reflector: as três passadas;
+   - Validator: a revisão.
+4. **Respostas de erro (P27):** a tabela continua rodando. Sem errata, como hoje. Com errata, as
+   regras que ela deixa de fora vão ao Patcher marcadas como postas de lado pela convenção, para
+   escrever só se a errata pedir; o Reflector não as cobra, e aceita as que o Patcher escreveu
+   por causa da errata.
+5. **Validade:** uma entrada da errata que deixaria o YAML inválido não é aplicada dessa forma;
+   o gerador escreve a forma válida mais próxima, se houver, e registra o que não pôde aplicar.
+   Os candidatos de validade nunca são dispensados pela errata.
+6. **Registro:** o `x-ai-generation` guarda os arquivos de errata usados, as regras postas de
+   lado que o Patcher escreveu e o que da errata não pôde ser aplicado.
+7. **A errata é a do generator.** A do rulesbank não é passada para cá, porque o banco já a
+   aplicou.
+8. **Testes:** sem errata, cada prompt é igual ao de hoje; com errata, o bloco chega a todos os
+   prompts listados; as respostas de erro postas de lado chegam ao Patcher só com errata; o
+   corte de 16.000 caracteres.
+
+## Depois
+
+Sem ordem fixa; nenhum tem efeito medido na execução de 25/nov.
+
+- **P31, o resto do contexto:** o Planner (Pass 1, Phase A) e as passadas do Reflector sobre o
+  documento inteiro ainda buscam a spec por similaridade; trocar pela cláusula de origem das
+  regras, como no Patcher, se aparecer efeito.
+- **P21:** regra de operação anexada pela Phase A a uma operação `keep`/`discard` (só com
+  legado).
+- **P8 e P9:** duas checagens determinísticas, como guarda (não houve erro desses em 25/nov).
+- **P25:** README, NODES.md e docstrings no desenho atual, com as peças e as edições do P32.
+- **Outras MnS (decisão do usuário, 11/dez: testar depois):** a PerfMnS, quando o rulesbank
+  rodar a dela com `--aux` (hoje só há bancos parciais, de 29/out). Também a FaultMnS, que é o
+  único teste real do caso de dois membros `object` numa composição (`ThresholdLevelInd`): o
+  código o registra em `ambiguous-compositions` sem adivinhar (P29), mas só um teste unitário,
+  com regras montadas à mão, o exercitou.
+
+Fora daqui: a calibração humana do juiz é tarefa do `openapi_analysis`.
+
+---
+
+## Feitos
+
+Registro dos passos concluídos, na ordem em que foram feitos.
+
+### Passo 1 — Desfazer o P26
 
 **Estado:** feito (24/nov). 64 testes passam.
 
@@ -34,7 +208,7 @@ Os pontos marcados **a decidir** esperam o usuário antes de o passo começar.
 4. Rodar todos os testes.
 5. PROBLEMS: P26 como desfeito, com o commit. RASTREIO: o registro.
 
-## Passo 2 — `default` × `4XX`/`5XX` (P27)
+### Passo 2 — `default` × `4XX`/`5XX` (P27)
 
 **Estado:** feito (24/nov). 76 testes passam. O item 5 fica para o passo 3, porque a forma
 do encaixe depende da decisão sobre a errata.
@@ -50,7 +224,7 @@ do encaixe depende da decisão sobre a errata.
    callbacks com `4XX` + `5XX`).
 5. Ponto de encaixe para o passo 3: a função recebe a forma escolhida (a tabela, por padrão).
 
-## Antes de medir — o que distorce a medição
+### Antes de medir — o que distorce a medição
 
 **Estado:** feito (24/nov): P24 `e588959`, aborto sem RAG `77d8bb5`, P7/P3 no commit
 seguinte. 97 testes passam. Ordem: este bloco, depois o passo 4 (o 3, a errata, fica para
@@ -70,43 +244,7 @@ depois por decisão do usuário), depois o 5.
    referência OpenAPI) não estiver disponível, a execução para no início com erro, em vez de
    seguir sem contexto e produzir um YAML pior que parece normal.
 
-## Passo 3 — A errata do generator (P28)
-
-**Estado:** decidido (24/nov), pronto para começar.
-
-1. **Entrada:** `--aux PATH…` no `main.py`. O Loader lê os arquivos, corta cada um em 16.000
-   caracteres (como o rulesbank), registra o corte no log e grava o texto no estado
-   (`user_errata`, declarado no `OpenAPIGenState`, senão o LangGraph o descarta).
-2. **Bloco comum:** um `ERRATA_BLOCK` só, escrito uma vez, com:
-   - a precedência: a errata do usuário acima de tudo; depois banco > texto da spec > YAML
-     legado > convenções;
-   - "uma escolha que segue a errata está certa; onde ela cala, não decide nada";
-   - "cada entrada vale só para o que nomeia" (aviso do N.38b do rulesbank);
-   - "o YAML tem de sair válido".
-3. **Versão com errata de cada prompt:** montada pelo código, como o prompt de hoje mais o
-   bloco, nunca como cópia à mão. Sem errata, o prompt fica exatamente como está. Entram todos
-   os nós com LLM:
-   - Loader: capa (`info`) e `servers`;
-   - Planner: Pass 1, Phase A, Phase C;
-   - Patcher: construção e correção;
-   - Reflector: as três passadas;
-   - Validator: a revisão.
-4. **Respostas de erro (P27):** a tabela continua rodando. Sem errata, como hoje. Com errata, as
-   regras que ela deixa de fora vão ao Patcher marcadas como postas de lado pela convenção, para
-   escrever só se a errata pedir; o Reflector não as cobra, e aceita as que o Patcher escreveu
-   por causa da errata.
-5. **Validade:** uma entrada da errata que deixaria o YAML inválido não é aplicada dessa forma;
-   o gerador escreve a forma válida mais próxima, se houver, e registra o que não pôde aplicar.
-   Os candidatos de validade nunca são dispensados pela errata.
-6. **Registro:** o `x-ai-generation` guarda os arquivos de errata usados, as regras postas de
-   lado que o Patcher escreveu e o que da errata não pôde ser aplicado.
-7. **A errata é a do generator.** A do rulesbank não é passada para cá, porque o banco já a
-   aplicou.
-8. **Testes:** sem errata, cada prompt é igual ao de hoje; com errata, o bloco chega a todos os
-   prompts listados; as respostas de erro postas de lado chegam ao Patcher só com errata; o
-   corte de 16.000 caracteres.
-
-## Passo 4 — Montar o `oneOf` do banco (P29)
+### Passo 4 — Montar o `oneOf` do banco (P29)
 
 **Estado:** feito (24/nov), opção (ii). 104 testes passam.
 
@@ -124,9 +262,11 @@ depois por decisão do usuário), depois o 5.
 4. Testes: o `Resource` do banco de 18/nov montado certo passa; montado errado é acusado; um
    caso de outra MnS (FaultMnS `ProbableCause`, PerfMnS `PerfMetricValue`).
 
-## Passo 4b — A primeira execução e o que ela mostrou (P30–P32)
+### Passo 4b — A primeira execução e o que ela mostrou (P30–P32)
 
-**Estado:** a execução de 24/nov foi feita (`provmns_20261124_215042.yaml`; 59% de contrato
+**Estado: concluído (25/nov).** Consertos B–F e P32 em `064a948`; o `_set_at` em `d56b0e2`.
+A execução de 25/nov foi medida pelo `openapi_analysis` em 11/dez (passo 5). Antes: a
+execução de 24/nov foi feita (`provmns_20261124_215042.yaml`; 59% de contrato
 na conferência rápida, 4 schemas faltando, o laço não convergiu). A medição pelo
 `openapi_analysis` espera os consertos abaixo. Ordem seguida: B–F, depois o P32.
 
@@ -145,10 +285,15 @@ na conferência rápida, 4 schemas faltando, o laço não convergiu). A mediçã
    77% de contrato contra 59%, 16/16 schemas, válido; o laço ainda termina com correções
    pendentes que não se aplicam (aspas no lugar, serialização de `4XX`), a decidir.
 
-## Passo 5 — Rodar e medir
+### Passo 5 — Rodar e medir
 
-**Estado:** ProvMnS possível depois de "Antes de medir" e dos passos 3 e 4; PerfMnS espera o
-run lá.
+**Estado: feito (11/dez), pelo `openapi_analysis`, para a ProvMnS.** O YAML de 25/nov
+(`provmns_20261125_005351.yaml`) foi medido lá com o juiz `judge-v30`: válido, 97,6% do
+oficial reproduzido certo (200/205), 97,8% do gerado certo (224/229), 0 indecisos, 7 erros (5 do
+generator, 2 da regra do banco, N.8), com causa achada (P33 no PROBLEMS). R1, P11–P14 e P16 confirmados; R2, P3/P7, P10 e
+P29 foram para Resolvidos; o P15 foi reaberto (passo 6, item 4). O passo 3 (errata) ficou de fora por
+decisão do usuário. A PerfMnS ficou para depois ("Depois"): só há bancos parciais (29/out), e o analysis a
+marca como "não pedida". O que segue é o plano original, como foi.
 
 1. ProvMnS com o banco de 18/nov (`rules_bank_28532-i20_full_20261118_201117.json`), copiado
    para `data/inputs/rules/ProvMnS/`, sem legado, com `--target ProvMnS`.
@@ -160,11 +305,5 @@ run lá.
    respostas de erro deixadas de fora, errata).
 5. A mesma execução mostra o estado de R1, P10, P12, P13 e P15, e é a base para diagnosticar o
    R2 (repetir só a chamada do Patcher do PUT, se o `NotifyEvent` degradar).
-6. PerfMnS quando o rulesbank rodar a dela com `--aux`.
+6. PerfMnS: adiada para depois (11/dez; ver "Depois").
 7. Registrar no PROBLEMS e no RASTREIO.
-
-## Depois
-
-R2 conforme o diagnóstico; P21 (regra anexada a uma operação `keep`/`discard`, só com legado),
-P8 e P9 (duas checagens determinísticas), P25
-(README, NODES.md e docstrings no desenho atual).

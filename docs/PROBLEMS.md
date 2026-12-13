@@ -21,7 +21,28 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-11-25 (P32 feito e rodado: uma peça por chamada, o código põe
+Última atualização: 2026-12-13, tarde (P40: erros conhecidos do banco num documento à parte,
+aplicado sempre — a decisão 1 passa a ser corrigida por ele; os outros problemas do banco o
+usuário corrige pela errata; nada se corrige pela spec sozinha; a precedência continua valendo,
+para decisões).
+Antes: 2026-12-13 (P39: nenhuma regra é descartada pela nota — a reprovada vai
+a revisão, a aprovada continua `ok` — e a nota é lida do campo certo; passo 6, item 6).
+Antes: 2026-12-11, noite (decisões 2 e 3 do P33 investigadas e decididas: a
+chave do callback com `$` por regra explícita, e o `$` de hoje vinha do exemplo do prompt
+(P15, reaberto); o `requestBody.required` já é convenção do guia, e o que faltou foi o P36 —
+P35 refeito; depois as decisões 4 e 5: a conferência rápida alinha o barato e nunca é citada
+como medida, e o `servers` mantém o vazio com a lacuna explicada. 13/dez: decisão 1 — vale a
+precedência (banco > spec), os 2 erros ficam até a errata; a precedência passa a ser escrita
+nos prompts, porque hoje nenhum a diz; nenhuma decisão pendente).
+Antes: 2026-12-11, tarde (reorganizado: o que está aberto fica em "Em aberto"
+e nas entradas logo abaixo; todo o resto foi para Resolvidos com o motivo; P38 novo, o
+`servers` com `default` vazio; P31 aberto em parte; cinco decisões pendentes no P33).
+Antes: 2026-12-11 (a execução de 25/nov medida pelo `openapi_analysis` em
+11/dez: 97,6% do oficial reproduzido certo, 97,8% do gerado certo, 7 erros, 5 do
+generator e 2 da regra do banco (N.8), com causa achada: P33–P37; o banco está fechado lá, e o R3 diz o que fica
+permanente; R2, P3/P7, P10 e P29 confirmados e movidos para Resolvidos; quatro decisões
+pendentes no fim do P33).
+Antes: 2026-11-25 (P32 feito e rodado: uma peça por chamada, o código põe
 cada uma no endereço, contexto por peça, correção por edição; a Phase C saiu; 77% de
 contrato na conferência rápida, contra 59% em 24/nov, e os 16 schemas).
 Antes: 2026-11-24, noite (primeira execução com o banco de 18/nov: P30
@@ -71,6 +92,24 @@ mesma spec (`28532-i20.md`), mesmo alvo
 sozinhos. Laço: **3 rodadas, 4 correções pendentes, não convergiu**. 50 chamadas, US$ 0,214,
 350 s. Ainda não medida pelo `openapi_analysis`. Defeitos e causas: P30, P31.
 
+**Execução de 25/nov (P32) — a referência atual.** Mesmo banco, spec e alvo de 24/nov,
+código até `064a948`. Saída `data/outputs/test_pipeline/provmns_20261125_005351.yaml`, log
+`data/outputs/logs/run_provmns_20261125_005351.log`. **Medida pelo `openapi_analysis` em
+11/dez** (relatório `openapi_analysis/data/outputs/reports/ProvMnS/generator/2026-12-11_14-12-46.txt`,
+juiz `judge-v30` com `openai/gpt-5.6-luna`, 33 chamadas, US$ 0,17):
+
+| | |
+|---|---|
+| validade OpenAPI 3.0 | válido (o oficial também) |
+| **do oficial, reproduzido certo** | **200/205 campos (97,6%)**: 154 iguais, 31 diferentes mas certos, 5 omitidos com o mesmo sentido, 10 melhores |
+| **do gerado, certo** | **224/229 campos (97,8%)**: 154 iguais, 31 diferentes mas certos, 33 melhores, 6 extras úteis |
+| erros | 3 errados, 2 faltando, 2 extras errados — 5 do generator, 2 da regra do banco (N.8); P33 |
+| indecisos | 0 |
+
+A conferência rápida (`eval/comparison.py`) dá 147/191 (77%) no mesmo YAML. **Não é medida:**
+ela compara listas por posição e conta como diferença o que a análise julga equivalente
+(ordem de parâmetros, de `enum` e de `required`, P37). A medida é a do analysis.
+
 A coluna de 20/set é a execução mais saudável até aqui — o laço converge
 sozinho pela primeira vez, sem `$ref` quebrado e sem corrupção estrutural — e
 mesmo assim o contrato **caiu 4 pontos**. As duas causas estão medidas e
@@ -91,7 +130,7 @@ medição em vez de degradá-la.
 início quando falta o corpus compartilhado (com o retriever padrão), a coleção da
 referência OpenAPI ou a indexação da spec (`RetrievalUnavailable`).
 
-### O próximo banco de referência (09/nov) — ainda não rodado aqui
+### O banco de referência (09/nov, depois 18/nov; medido em 11/dez)
 
 O rulesbank fechou um run completo da ProvMnS **com a errata** (`--aux
 user_errata_28532.md`, commit `2c6a675` de lá):
@@ -128,31 +167,667 @@ e `unresolved_missing` vazios, ainda sem `metadata.target` (passar `--target Pro
 Ainda não medido no analysis. O estado de cada item está no R3. A PerfMnS com `--aux`
 ainda não rodou lá. A ordem antes de medir está em [PLANO.md](PLANO.md).
 
----
-
-## P3 — Propriedades sem tipo no documento
-
-**Estado:** aberto, em queda. 3 ocorrências em 20/set (eram 5 em 19/set, 7 na
-execução intermediária).
-
-O caso original — o callback `notifyMOICreation` com `href: {}`,
-`notificationId: {}`, `eventTime: {}` — não ocorre mais, porque os schemas que o
-descrevem voltaram com P1. As que restam são `value` e `oldValue` dentro de
-tipos importados que o Patcher materializou localmente sabendo os nomes e não
-os tipos.
-
-*Atualização (24/nov):* continua sendo o P7, consertado junto: sem tipos inventados, as
-propriedades sem tipo dentro deles também somem.
-
-**É P7 se manifestando**, e não tem conserto próprio: quando o tipo deixar de
-ganhar definição local, a propriedade sem tipo vai junto.
+**Atualização (11/dez) — o banco está fechado e foi medido.** A análise do banco no
+`openapi_analysis` foi fechada em 24/nov e não tinha nada aberto em 10/dez
+(`openapi_analysis/docs/RULES_rules_bank.md`). O banco de 18/nov é o de referência; o que
+ele traz e a análise julga errado fica permanente na entrada daqui (R3). A PerfMnS só tem
+bancos parciais (29/out), e a análise a marca como "não pedida": fica para depois
+(decisão do usuário, 11/dez; PLANO, "Depois").
 
 ---
 
-## R1 — O banco endereça ao path parâmetros que o texto atribui a uma operação
+## Em aberto (13/dez)
 
-**Estado:** resolvido no banco (conferido em 10/nov no banco de 09/nov); falta rodar
-o generator com ele. **Era defeito do `openapi_rulesbank`, não do generator.**
+Só isto falta. Cada linha tem a entrada própria abaixo; o PLANO diz a ordem. Tudo o mais está
+em "Resolvidos", com o motivo de cada fechamento, ou em "Não são defeitos".
+
+| Item | O que falta | Estado | PLANO |
+|---|---|---|---|
+| P33 | nenhuma decisão pendente (as cinco decididas em 11 e 13/dez); os consertos estão no passo 6 | decidido | "Decisões" |
+| P34 | passar `openapi_mapping.references` ao Patcher (o corpo `{}` do `notifyMOICreation`) | a fazer | passo 6.1 |
+| P36 | a edição achar o lugar escrito entre aspas ou sem `{}`; pedidos só de serialização do YAML. Sozinho, teria consertado os erros 3, 4 e 5 | a desenhar | passo 6.2 |
+| P35 | o guia manda `required: true`, e o modelo não escreveu em 2 dos 5 callbacks; a revisão pediu e a edição se perdeu (P36) | decidido: o Patcher completa em código; Reflector e Validator não cobram | passo 6.3 |
+| P15 | a chave do callback: o `$` sai de uma regra explícita do guia, não do exemplo do prompt | decidido, a fazer | passo 6.4 |
+| P37 | a conferência rápida compara por posição: `enum`/`required` como conjuntos, parâmetros por (`in`, `name`) | decidido, a fazer | passo 6.7 |
+| P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | decidido, a fazer | passo 6.8 |
+| P40 | erros conhecidos do banco num documento à parte, aplicado sempre (o `value` no `required` de `MoiChange` e `PatchItem`) | decidido, a fazer | passo 6.9 |
+| P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
+| P31 | as specs que a cláusula de origem cita (a 32.158 na `3gpp_rel18_all`) como contexto da peça | a fazer | passo 6.5 |
+| P39 | regra reprovada pelo banco é descartada pela nota (deve ir a revisão), e a nota é lida do campo errado | decidido, a fazer | passo 6.6 |
+| P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento | aberto em parte, sem efeito medido | "Depois" |
+| P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
+| P25 | README, NODES.md e docstrings no desenho atual | aberto | "Depois" |
+| P8, P9 | duas checagens determinísticas, como guarda (sem erro em 25/nov) | aberto | "Depois" |
+
+Também em aberto, mas não é defeito: a medição é de **uma** execução, de **uma** MnS, com um
+juiz ainda não calibrado por uma pessoa (a calibração é do `openapi_analysis`).
+
+---
+
+## P8 — Convenção de nomes entre chave de callback e nome de schema
+
+**Estado:** aberto, não iniciado.
+**Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.7, verificado lá contra
+cinco YAMLs.
+
+As duas formas convivem no mesmo documento e **não são a mesma string**:
+
+| | forma | exemplo |
+|---|---|---|
+| chave do callback | lowerCamelCase, siglas preservadas | `notifyMOIAttributeValueChanges` |
+| nome do schema | UpperCamelCase, siglas normalizadas | `NotifyMoiAttributeValueChanges` |
+
+O generator recebe as duas do banco e não as reconcilia. Se escrever a chave com
+a forma do schema, ou o `$ref` com a forma da chave, a referência não resolve e
+vira mais um caso de P2.
+
+É regra de **forma**, não de conteúdo: não depende de que serviço ou tipo seja, e
+por isso cabe numa checagem determinística sobre o documento montado — comparar
+as duas grafias ignorando caixa e apontar quando a que foi escrita não é a que
+aquela posição pede.
+
+**Lado do banco (10/nov):** com a errata, o banco de 09/nov traz as duas formas
+certas (N.19 e grafias da errata lá: chaves `notifyMOI…`, schemas `NotifyMoi…`).
+O risco daqui continua sendo o generator trocar uma pela outra ao escrever. A
+checagem não foi feita.
+
+**Execução de 25/nov (11/dez):** as grafias saíram certas (chaves `notifyMOI…`, schemas
+`NotifyMoi…`, todos os `$ref` resolvem), e a análise não acusa nada disso. A checagem
+continua útil como guarda e fica para depois (PLANO, "Depois").
+
+---
+
+## P9 — `$ref` de resposta de erro apontando para o schema de sucesso
+
+**Estado:** a origem foi eliminada no banco; a checagem daqui não foi iniciada.
+(Não confundir com o "P9" do rulesbank, que é o conserto dessa mesma origem.)
+
+**Lado do banco (10/nov):** a regra que produzia isto (o corpo de **sucesso** sem
+código posto em `default`) foi corrigida lá (P9 de lá; D.1/N.25, 08/nov): corpo de
+resultado sem código não gera regra, e corpo de erro sem código vai para `default`
+com o tipo de erro. No banco de 09/nov, o PUT (162) não tem `default` de sucesso. A
+checagem determinística abaixo continua útil como guarda: o Patcher ou a correção
+podem produzir a mesma troca sem regra que a peça.
+**Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.19(c).
+
+A resposta `default` do PUT saiu com `$ref` para o schema do próprio recurso,
+onde o alvo tem o schema de erro do documento importado. É erro de conteúdo, não
+de degradação: o endereço está certo e o valor aponta para outra coisa.
+
+O que o torna detectável sem saber nada da spec: **a resposta de erro de uma
+operação não referencia o mesmo schema que o corpo de sucesso dessa operação.**
+São contratos diferentes por definição. É candidato do Reflector, determinístico.
+
+**Execução de 25/nov (11/dez):** nenhuma resposta de erro aponta para `Resource` nem para
+outro schema de sucesso; a análise não acusa nada disso. A checagem fica para depois
+(PLANO, "Depois").
+
+---
+
+## P21 e P25 — Achados da leitura do código (10/nov/2026) que seguem abertos
+
+**Estado (11/dez):** dos achados de 10/nov só P21 e P25 seguem abertos. P17–P20, P22–P24 e
+P26 estão em Resolvidos, com a nota de origem do grupo.
+
+### P21 — Regra anexada a uma operação `keep`/`discard` nunca é escrita
+
+**Estado (11/dez):** aberto, latente (só com legado; as execuções rodam sem). Com o P32, a
+Phase C e a Phase B2 saíram, e as peças de schema, segurança e callback são escritas por conta
+própria; o que resta é o `attach` da Phase A, que ainda pode anexar regras de operação a uma
+operação `keep` ou `discard`, e o Patcher a pula (`patcher.py`, "keep or discard"). O texto
+abaixo é de 10/nov.
+
+Com legado, o Pass 1 produz operações `keep`, e o Patcher as pula sem chamar o LLM
+(`patcher.py:611`). Mas o fallback da Phase C (anexar à operação `[0]`), a Phase B2
+(segurança em todas) e os `attach` das Phases A e C podem cair numa delas, e as
+regras somem sem registro. Hoje está latente, porque as medições rodam sem legado.
+
+### P25 — Documentação de apoio descreve o desenho antigo
+
+**Estado (11/dez):** aberto. Só as docstrings de `graph/state.py` e
+`graph/openapi_gen_graph.py` foram atualizadas com o P32; o resto da lista abaixo não foi
+conferido de novo.
+
+- `README.md` diz que "todos os nós exceto o loader são stubs" e que os prompts
+  estão "a preencher". Não mostra a CLI `main` nem o `eval`;
+- `NODES.md` descreve stubs, retry por operação e constantes que não existem mais
+  (`MAX_OP_ITERATIONS`, `VALIDATION_ERROR_THRESHOLD`);
+- docstrings: `graph/state.py` e `__init__.py` ainda falam em retry por operação;
+  o passo 5 do Patcher ("On retry") e o `_build_correction_task` são inalcançáveis,
+  porque o modo de construção só roda com `validation_errors` vazio; os campos
+  `reflected_fragment` e `validated_fragments_by_op` e o `ValidationVerdict` não
+  têm consumidor; o Validator preenche `missing_rules: []` por herança; o Planner
+  fala em "três destinos" e lista quatro;
+- configuração: `MODEL` tem como padrão `gpt-4.1-mini` (as medições usam o luna); o
+  Planner usa `with_structured_output` sem `method="function_calling"`, diferente
+  dos outros nós;
+- o RASTREIO, em "O que ainda falta", ainda diz que o Reflector e o Validator são
+  stubs (são implementados desde 23/ago). Esse trecho fica como registro histórico,
+  e a nota de 10/nov lá corrige;
+- *(11/dez)* nada da documentação de apoio descreve o desenho do P32: o plano de peças
+  (`TargetOperation.kind`), o `utils/pieces.py` que põe cada peça no endereço, a
+  conferência por peça com uma nova tentativa e a correção por edição (`set`/`remove`,
+  `where`, `value`). O README e o `NODES.md` devem descrever isso, e não só deixar de
+  descrever os stubs.
+
+---
+
+## P28 — O generator não tem errata do usuário
+
+*Era o grupo P27–P29; P27 e P29 estão em Resolvidos (11/dez).*
+
+**Estado (11/dez):** decidido (24/nov), adiado por decisão do usuário (PLANO, passo 3). É a
+única via para o `required` com `value` que vem do banco fechado (decisão 1 do P33). Desde o
+P32 a Phase C não existe, o Patcher escreve por peça e a correção é por edição: onde o texto
+abaixo cita a Phase C ou "construção e correção", vale o desenho novo.
+
+O rulesbank tem `--aux`: um ou mais arquivos markdown com texto livre, cada um cortado em
+16.000 caracteres, num bloco único (`ERRATA_BLOCK`, `prompts/user_context.py` lá) que entra
+igual em todos os prompts que decidem uma regra. Uma regra que segue a errata nunca é
+julgada de novo contra o texto. Aqui não havia entrada nenhuma: o `main.py` só tem
+`--spec-doc`, `--rules-bank`, `--target`, `--legacy-openapi` e `--output`.
+
+**Decisões do usuário (24/nov):**
+
+1. **A errata é lida por LLM, como no rulesbank.** Foi descartado um formato fixo que o
+   código lesse direto (por exemplo uma seção `## Error responses` com `form: ranges`): o
+   usuário pode errar o formato, e essa é a falha mais fácil de acontecer. Também foi
+   descartada uma chamada extra que traduzisse a errata numa instrução estruturada (é a
+   chamada que o rulesbank descartou em 13/nov: uma decisão nova que falha sem aviso).
+2. **Todos os nós com LLM leem a errata:** Loader (capa e `servers`), Planner (Pass 1,
+   Phase A, Phase C), Patcher (construção e correção), Reflector e Validator. Com um alcance
+   parcial, um nó que não vê a errata "corrige de volta" o que veio dela: foi o que
+   aconteceu no rulesbank em 09/nov (o Reflector marcou o 204 do PATCH, que vinha da
+   errata, por não estar na seção).
+3. **Cada prompt tem uma versão com errata.** Para não manter duas cópias à mão (são uns
+   10 prompts, e um conserto feito num e esquecido na cópia é o padrão que já se viu aqui),
+   o código monta a versão com errata como o prompt de hoje mais um bloco comum. Sem
+   errata, o prompt fica exatamente como está.
+4. **Precedência:** a errata do usuário é sempre a maior. Depois: banco de regras > texto
+   da spec > YAML legado > convenções.
+5. **O YAML tem de sair válido.** A validade (forma OpenAPI 3.0, `$ref` local com alvo,
+   regras semânticas; `utils/openapi_validity.py`) não é uma fonte na precedência: é uma
+   exigência sobre o resultado. Uma entrada da errata que deixaria o YAML inválido não é
+   aplicada dessa forma; o gerador escreve a forma válida mais próxima, se houver, e
+   registra no `x-ai-generation` o que não pôde ser aplicado e por quê.
+
+**As respostas de erro com errata (P27).** A tabela continua rodando. Sem errata, as
+regras que ela deixa de fora não chegam ao Patcher, como hoje. Com errata, elas não são
+apagadas: vão ao Patcher marcadas como postas de lado pela convenção, para escrever só se
+a errata pedir. Se a errata não falar de respostas de erro, vale a convenção; se pedir os
+ranges, o Patcher os escreve, e o Reflector, que também lê a errata, aceita. O
+`x-ai-generation` registra os arquivos de errata usados e as regras postas de lado que o
+Patcher escreveu.
+
+**Dois avisos do rulesbank que entram no desenho:**
+
+- **N.38b lá:** com a errata em todos os prompts, as renomeações de tipo foram aplicadas
+  também aos nomes das notificações. O bloco diz que cada entrada vale só para o que nomeia.
+- **A errata é a do generator.** A do rulesbank não vem para cá: o banco já a aplicou, e
+  ela seria aplicada duas vezes.
+
+As checagens em código (shape, validade, serialização, lacunas declaradas) continuam; os
+candidatos que geram são julgados pelo Reflector já com a errata, menos a validade, que
+vale sempre.
+
+---
+
+## P31 — O contexto que os modelos recebem é, em boa parte, errado ou ruído
+
+*Era o grupo P30–P32; P30 e P32 estão em Resolvidos (11/dez).*
+
+**Estado (11/dez): aberto em parte.** O P32 resolveu, conferido no código:
+
+- **Patcher:** recebe as cláusulas de origem das regras da peça, pelo número da cláusula; a
+  busca por similaridade só entra quando nenhuma cláusula é achada. A referência OpenAPI vem
+  pelo construto da peça;
+- **Phase C:** saiu;
+- **nome de schema:** o padrão aceita `-` e `.`;
+- **`parsed_spec_sections`:** passou a ser lido pelo Patcher;
+- **Reflector, revisão por operação:** usa o mesmo contexto que o Patcher recebeu para aquela
+  operação.
+
+Continua como em 24/nov, sem efeito medido em 25/nov:
+
+- **Planner, Pass 1 e Phase A:** a spec vem por similaridade, com a consulta
+  "MÉTODO path — dois `source_name`" (`_rag_query`);
+- **Reflector, passadas sobre o documento inteiro** (schemas e documento), e o contexto de
+  reserva da revisão por operação: similaridade com "até 4 operações e 4 nomes de schema"
+  (`document_rag_context`), k=6. O Validator não usa a spec, só a referência OpenAPI.
+
+Se vale trocar esses dois pela cláusula de origem, como no Patcher, depende de um efeito que
+ainda não foi visto. Fica em "Depois" no PLANO.
+
+**As specs citadas (11/dez) — entra no plano (PLANO, passo 6.5).** O contexto de uma peça é a
+cláusula de origem das regras, mas o que a cláusula **cita** de outra spec não chega: a
+12.1.1.4.1a.4 diz que `op`, `path` e `value` seguem o "3GPP JSON Patch format (TS 32.158
+[15])", e é a 6.3.3 da 32.158 que diz "When removing a secondary resource, the "value" property
+is absent". O dado existe: a `3gpp_rel18_all` tem todas as séries (a 32.158 com 141 trechos);
+o generator só consulta a `3gpp_rel18_28` (`QDRANT_COLLECTION`). O rulesbank já faz isso
+(`tools/rag_tools.py` lá): o corpus é a primeira coleção que existir de
+`["3gpp_rel18_all", "3gpp_rel18_28"]`; a spec processada sai inteira do corpus, porque o texto
+dela vem da coleção própria; a spec citada é buscada pelo número (`spec_number_of`: "TS 32.158
+[15]" → `32158`) como filtro, e as regras de projeto também com `annex: False`. Lá quem acha as
+citações é uma chamada de LLM (Fase 1 do analisador); aqui o código acha, porque a cláusula de
+origem já está na mão. Alcance: as peças do Patcher, o passo de `servers` e a revisão por
+operação (que usa o contexto da peça). **Não muda a precedência:** a spec citada é contexto, e
+a regra do banco continua acima dela (decisão 1 do P33).
+
+**Antes (24/nov):** conferido com as buscas reproduzidas com as mesmas consultas da execução.
+
+| Onde | O que recebe | Evidência |
+|---|---|---|
+| Patcher, trechos da spec | 4 trechos do corpus da série 28 inteira, pela consulta "método path — dois nomes" | PUT e PATCH: trechos da **TS 28.831** (relatório técnico, propostas de CR para `modifyMOIAttributes`); GET e DELETE: o mapeamento **YANG/Netconf** (12.1.3), não a solução REST. Nada sobre os schemas que a chamada escreve |
+| Planner, referência OpenAPI | consulta com o nome 3GPP ("Resource", "Insert", "GET /{className}={id} — getMOIAttributes") | para "Resource" volta o *External Documentation Object*; 16 a 20 mil caracteres sem relação em cada uma das ~20 chamadas da Phase A e da Phase C |
+| Phase C | um LLM decide quais operações usam um schema | errou o `NotifyEvent` ("no operation claims it"), que a regra do callback `notifyEvent` do PUT referencia |
+| A spec da execução | o Loader tem todas as seções normativas (`parsed_spec_sections`) e um índice próprio | só a capa e o `servers` usam; o `parsed_spec_sections` não é lido por nenhum nó |
+| Nome de schema | `_rule_group_key` aceita `[A-Za-z0-9_]+` | um nome com `-` ou `.` (os NRM têm `resources-nrNrm`) não é agrupado: a regra vira `unplaced-rules` |
+
+**Não está adaptado à forma nova do RAG.** O `qdrant_3gpp_rag` indexa por trecho
+`spec_number`, `clause`, `defines` e `annex` (por exemplo, `MoiChange` definido em
+12.1.1.4.1a.4, `CorrelatedNotification` em 12.1.1.4.1a.3). E **cada regra traz a cláusula de
+origem** (`section_title`, "12.1.1.4.1a.3 Type CorrelatedNotification") e a frase
+(`rule_text`); ao Patcher só chega a frase. O contexto exato de uma chamada são as cláusulas
+de origem das regras que ela recebe, que o generator já tem pelo número, sem busca por
+similaridade.
+
+**Junto com o tamanho:** cada chamada do Patcher recebeu as regras da operação somadas às de
+todos os schemas ligados a ela pela Phase C (GET 49, PUT 70, PATCH 54, DELETE 15: 188
+entregas para 118 regras; o mesmo schema a 3 ou 4 chamadas), e o documento inteiro como
+"document so far".
+
+---
+
+## P33–P38 — A execução de 25/nov medida pelo `openapi_analysis` (11/dez/2026)
+
+### P33 — O resultado da medição e os 7 erros
+
+**Estado:** medido (11/dez). Os 7 erros têm causa achada; os consertos estão no PLANO, passo
+6. Os números estão em "Execução de referência".
+
+A medição é a do analysis, com as decisões dos dois `RULES` de lá
+(`openapi_analysis/docs/RULES_rules_bank.md` e `RULES_generator.md`): parâmetros
+identificados por (`in`, `name`); `enum` e `required` comparados como conjuntos; a expressão
+de um callback é um campo; prosa nunca é erro; `operationId` só no gerado é extra útil; um
+schema `{}` é equivalente. O juiz ainda não foi calibrado por uma pessoa (é tarefa do
+analysis).
+
+| # | Onde | Veredito | Causa | Entrada |
+|---|---|---|---|---|
+| 1 | `MoiChange.required` com `value` | errado | a regra do banco pede assim; TS 32.158 §6.3.3 e o exemplo de `remove` dizem que não | R3; P40 (erro conhecido) |
+| 2 | `PatchItem.required` com `value` | errado | idem | R3; P40 |
+| 3 | `notifyMOICreation`: `application/json: {}` | errado | a regra só nomeia o schema em `openapi_mapping.references`, que o Patcher não recebe | P34 |
+| 4 | `notifyMOICreation`: `requestBody.required` | faltando | o guia manda; o modelo escreveu em 3 dos 5 callbacks; a revisão pediu, a edição não achou o lugar | P35, P36 |
+| 5 | `notifyEvent`: `requestBody.required` | faltando | idem | P35, P36 |
+| 6 | `notifyMOICreation`: `$request: {}` | extra errado | o `_set_at` criava os passos que faltavam (rodada 3); consertado em `d56b0e2`, fica no YAML até gerar de novo | P36 |
+| 7 | `notifyEvent`: `$request: {}` | extra errado | idem | P36 |
+
+**Conferido no YAML, além da análise:** 0 schemas inventados e 0 `$ref` locais sem destino;
+nenhuma chave de relatório; `NotifyEvent` completo (`allOf`, `required [specificProblem]`);
+`Resource` com o `oneOf` montado e o `additionalProperties` no membro `object`; parâmetros do
+GET na operação e DELETE só com `scope` e `filter`; só `default` nos 4 métodos e `4XX` +
+`5XX` nos 5 callbacks (P27); grafias de chave e schema certas (P8); nenhuma resposta de erro
+apontando para schema de sucesso (P9).
+
+**Decisões do usuário** (registradas em 11/dez; todas tomadas em 11 e 13/dez, depois da
+investigação de cada uma):
+
+1. **`required` com `value` em `MoiChange` e `PatchItem`** (erros 1 e 2) — **decidida (13/dez):
+   é erro conhecido, corrigido pelo documento de erros conhecidos (P40).** O erro está no banco:
+   a regra põe `value` no `required` porque a tabela marca "M", que é qualificador de suporte,
+   não presença (TS 32.158 §6.3.3: "When removing a secondary resource, the "value" property is
+   absent"; o oficial dá `[op, path]` e `[notificationId, op, path]`). O usuário aceitou esse
+   resíduo no rulesbank (04, N.8, 18/nov), o banco está fechado, e o analysis o decidiu como
+   errado (`RULES_rules_bank.md` §5.8). A precedência continua valendo: ela ordena decisões, e
+   isto é erro conhecido. *Antes (13/dez, mais cedo): "vale a precedência; os 2 erros ficam até
+   a errata" — substituída.*
+2. **`$` na chave do callback** (P15) — **decidida (11/dez): com `$`, por regra explícita no
+   guia.** A chave é a expressão da regra escrita na gramática do OpenAPI (`$request.…`); se a
+   regra a traz sem `$`, ele é acrescentado. O exemplo do prompt deixa de ser a fonte. Motivo e
+   evidência no P15.
+3. **`requestBody.required`** (P35) — **decidida (11/dez): não há o que decidir.** O guia já
+   manda `required: true` salvo regra que diga opcional, e isso concorda com 28 dos 29 corpos
+   dos YAMLs oficiais. O modelo não cumpriu em 2 callbacks, e a correção se perdeu (P36).
+   Ajustada pelo usuário: o código do Patcher completa o campo; o Reflector e o Validator não o
+   cobram. Evidência no P35.
+4. **Conferência rápida** (P37) — **decidida (11/dez): alinhar só o barato e nunca citá-la
+   como medida.** É uma conferência local e grátis entre execuções; a medida é a do analysis.
+   O propósito ficou escrito no próprio módulo (`eval/comparison.py`). Detalhe no P37.
+5. **`servers` com `default` vazio** (P38) — **decidida (11/dez): manter o vazio, com a lacuna
+   explicada na `description` da variável.** Detalhe no P38.
+
+### P34 — O Patcher não recebe o schema que a regra nomeia em `references`
+
+**Estado:** aberto (11/dez), causa achada no código. Conserto no PLANO, passo 6.
+
+O `_build_rules_block` (`nodes/patcher.py`) passa ao modelo o texto da regra e
+`openapi_object`, `openapi_field` e `openapi_value` do mapeamento, mas não
+`openapi_mapping.references`. No banco de 18/nov, as 11 regras de `request_body` (6, 17, 18,
+21, 22, 30–35) têm como valor só o media type (`application/json`) e nomeiam o schema **só**
+em `references` (`[{file: '', schema_name: 'NotifyMoiCreation'}]`). Em 10 delas o modelo
+acertou o `$ref` pelo texto da regra ou pela cláusula; no `notifyMOICreation` escreveu
+`application/json: {}` (erro 3 do P33). Nada no prompt dá o schema; é sorte.
+
+É genérico: qualquer regra cujo destino está em `references` perde essa informação, em
+qualquer MnS. O conserto é passar `references` no bloco da regra, como os outros campos do
+mapeamento.
+
+### P35 — `requestBody.required`: o guia manda, o modelo não escreveu em 2 callbacks
+
+**Estado:** decidido (11/dez, decisão 3 do P33, ajustada pelo usuário): **o código do Patcher
+completa `required: true`; o Reflector e o Validator não cobram o campo** (PLANO, passo 6.3). *O diagnóstico de antes ("sem regra, a decidir") estava errado.*
+
+O oficial escreve `required: true` no corpo dos 5 callbacks. O modelo escreveu em 3
+(`notifyMOIDeletion`, `notifyMOIAttributeValueChanges`, `notifyMOIChanges`) e não em 2
+(`notifyMOICreation`, `notifyEvent`), e a análise julga os dois que faltam como perda.
+
+**O que se apurou (11/dez):**
+
+- **norma OpenAPI 3.0.1** (*Request Body Object*): `required` é opcional e, ausente, vale
+  `false`;
+- **spec:** não diz que o corpo é obrigatório. A coluna "S" das tabelas de request body
+  (12.1.1.3.2.1.3.1-2, 12.1.1.3.2.4.3.1-2) é o qualificador de suporte do tipo, não a presença
+  do corpo: o `NotifyEvent` é "O" e o oficial escreve `required: true` nele também;
+- **YAMLs oficiais:** 28 dos 29 corpos têm `required: true` (ProvMnS v17.5, v17.7, v18.2;
+  FaultMnS, PerfMnS, FileDataReporting, StreamingData); a exceção é um PATCH da FaultMnS;
+- **o guia daqui já tem a convenção:** `schemas/rule_types.py`, `request_body`: "Mark it
+  `required: true` unless a rule says the body is optional". O guia chega a todas as peças
+  (`rule_type_guide` no prompt do Patcher). Nenhuma regra do banco traz `required`, e não
+  precisa: é convenção do generator, coerente com o 3GPP e geral;
+- **a revisão pegou:** na rodada 1 o Validator pediu `required: true` no `notifyMOICreation`
+  (log, 00:56:23), junto com o `$ref NotifyMoiCreation` (erro 3). As edições caíram em "could
+  not set", porque o lugar veio com a chave entre aspas (P36).
+
+**Solução (decisão do usuário, 11/dez):** ao pôr a peça, o código do Patcher completa
+`required: true` num `requestBody` que não o tem, quando nenhuma regra diz que o corpo é
+opcional — a convenção que o guia já dá, aplicada em código, sem chamada nova. O Reflector e o
+Validator não cobram esse campo: o código o garante, e uma rodada de correção só para ele não
+compensa. Determinístico e geral. Os erros 4 e 5 deixam de depender do P36 (o 3 depende do P34
+e, pelo laço, do P36).
+
+### P15 (reaberto 11/dez) — A chave do callback: o `$` vinha do exemplo do prompt
+
+**Estado:** decidido (11/dez, decisão 2 do P33): **com `$`, por regra explícita no guia.** A
+fazer (PLANO, passo 6.4). A entrada antiga do P15 está em Resolvidos, no P11–P16.
+
+O banco escreve a chave sem `$` (`{request.body#/notificationRecipientAddress}`), e o gerado
+saiu com `$` nos 5 callbacks. **A causa é o nosso prompt:** a tarefa da peça de callback
+(`patcher_prompts.py`, `_TASKS["callback"]`) dá como exemplo
+`{ "{$request.body#/notificationRecipientAddress}": … }`, e o modelo seguiu o exemplo, não a
+regra. Hoje o resultado depende de qual dos dois o modelo segue.
+
+**O que se apurou (11/dez):**
+
+- **norma OpenAPI 3.0.1:** a chave de um *Callback Object* "is a runtime expression"; pela
+  ABNF de *Runtime Expressions*, `expression = ( "$url" | "$method" | "$statusCode" |
+  "$request." source | "$response." source )`, e uma expressão é embutida numa string entre
+  `{}`. O exemplo de callback da norma é `{$request.body#/id}`. Sem o `$`,
+  `{request.body#/…}` não é expressão pela norma;
+- **3GPP:** todos os YAMLs oficiais conferidos escrevem sem `$` (60 ocorrências: ProvMnS,
+  FaultMnS e FileDataReporting, todas as versões); a 28.532 só traz a expressão no anexo,
+  também sem `$`. É convenção de fato do 3GPP, fora da gramática;
+- **validador:** aceita as duas (não confere a chave); o oficial e o gerado são válidos;
+- **análise de 11/dez:** julgou a forma com `$` **melhor** que a oficial.
+
+**Solução:** o guia diz que a chave do callback é a expressão que a regra dá, escrita na
+gramática do OpenAPI (`$request.…`, `$response.…`), e que, se a regra a traz sem `$`, ele é
+acrescentado; nada mais da expressão muda (o campo e o ponteiro vêm do banco). O exemplo do
+prompt fica coerente com essa regra e deixa de ser a fonte dela. Vale para qualquer spec e
+qualquer expressão. Teste: o texto do guia chega à peça de callback; uma regra sem `$` e uma
+com `$` dão a mesma instrução. **O custo:** o documento fica diferente da convenção de fato do
+3GPP nesse ponto.
+
+### P36 — A correção não acha o lugar quando o Validator o escreve diferente
+
+**Estado:** aberto (11/dez). **É o conserto de maior efeito do passo 6:** na rodada 1 a
+revisão pediu exatamente as correções dos erros 3, 4 e 5 (o `$ref` do corpo do
+`notifyMOICreation` e o `required: true` dos dois callbacks), e todas caíram em "could not set"
+por causa do lugar entre aspas. O `$request: {}` está consertado no código (`d56b0e2`), mas fica
+no YAML de 25/nov até gerar de novo. Conserto do resto no PLANO, passo 6.
+
+Na execução de 25/nov o laço não convergiu (3 rodadas, 10 correções pendentes) por três
+motivos, todos da forma do `where`, não do conteúdo:
+
+- **o lugar entre aspas:** na rodada 1, 12 das 13 correções vieram com a expressão do callback
+  entre aspas simples (`'{$request.body#/…}'`); o código não achou a chave e não mexeu (certo,
+  mas a correção se perdeu);
+- **o lugar sem as chaves:** na rodada 3 o Validator escreveu `$request.body#/…` sem `{}`; o
+  `_set_at` de então criou os passos que faltavam e deixou `$request: {}` (erros 6 e 7 do
+  P33). Desde `d56b0e2` uma edição só cria o último passo, e esse caso é recusado; a correção
+  continua perdida;
+- **correções de serialização:** as 10 pendentes da última revisão pedem "pôr `4XX` entre
+  aspas", que é questão do YAML escrito (o `yaml.dump` já decide isso), não do documento.
+
+A forma do conserto (o código reconhecer a chave existente com ou sem aspas/chaves; o
+Validator receber as chaves exatas do lugar; descartar pedidos de serialização) se decide no
+passo 6, com teste.
+
+### P37 — A conferência rápida diverge dos critérios do analysis
+
+**Estado:** decidido (11/dez, decisão 4 do P33), a fazer (PLANO, passo 6.7). O propósito do
+módulo já está escrito na docstring de `eval/comparison.py` (11/dez).
+
+**É só local:** nada no pipeline importa o `eval` (`eval/__init__.py`); roda à parte
+(`python -m openapi_generator.eval gerado.yaml referência.yaml`) e no teste
+`tests/eval/test_comparison.py`, sem LLM. Serve para comparar uma execução com a anterior antes
+de pagar a medição. **Nunca é citada como medida**; a medida é a do `openapi_analysis`.
+
+**Decisão:** alinhar só o barato: comparar `enum` e `required` como conjuntos e os parâmetros
+por (`in`, `name`), com teste. O resto do critério do analysis (equivalências, prosa) precisa
+de juiz e fica lá.
+
+O `eval/comparison.py` compara listas por posição: parâmetros pelo índice (não por `in` e
+`name`), e `enum` e `required` como listas ordenadas. Os `RULES` do analysis decidem o
+contrário. Por isso dá 77% no YAML de 25/nov, quando a análise dá 97,6%; quase toda a
+diferença é ordem. Os dois indicadores não se contradizem: o da conferência rápida mede outra
+coisa. Ou ela passa a comparar como o analysis, ou deixa de ser citada como número.
+
+### P38 — `servers` com `default` vazio nas variáveis
+
+**Estado:** decidido (11/dez, decisão 5 do P33): **manter o `default` vazio e explicar a lacuna
+na `description` da variável.** A fazer (PLANO, passo 6.8). Fica fora do placar do analysis,
+que não pontua o cabeçalho.
+
+O cabeçalho do documento (`info`, `servers`) não entra no placar do analysis, mas o juiz julga
+cada campo. No YAML de 25/nov:
+
+| Variável | Oficial | Gerado | Juiz |
+|---|---|---|---|
+| `MnSRoot.default` | `http://example.com/3GPPManagement` | `''` | **errado**: a 4.4.2 da TS 32.158 diz que `MnSRoot` tem esquema, autoridade e raiz, e um vazio muda a URL padrão |
+| `MnSVersion.default` | `XXX` | `''` | indeciso: a spec dá exemplos (`v1500`), não um valor |
+| `URI-LDN-first-part.default` | `''` | `''` | igual |
+
+O vazio é **de propósito**: o prompt do passo de `servers` (`patcher_prompts.py`, "Leave a
+variable's `default` empty unless the text states a value") proíbe inventar host ou versão, e
+o `http://example.com/…` do oficial não está no texto da spec. O OpenAPI 3.0 exige um `default`
+e aceita a string vazia; o documento é válido.
+
+**O que se apurou (11/dez):**
+
+- **norma OpenAPI 3.0.1** (*Server Variable Object*): `default` é obrigatório e é o valor usado
+  na substituição; a string vazia é válida;
+- **spec 28.532:** as três variáveis só remetem à 4.4.2 da TS 32.158, sem valor;
+- **TS 32.158, 4.4.2** (lida numa cópia local, Rel-17 h60): `{MnSRoot} := {scheme}://
+  {URI-DN-prefix}/{root}`; dá só exemplos (`http://operatorA.com/3gppManagement/ProvMnS/v1600/…`);
+  `MnSVersion` é segmento opcional (exemplos `v1500`, `v1600`);
+- **YAMLs oficiais:** todos usam valores de documentação: `MnSRoot`
+  `http://example.com/3GPPManagement` (domínio reservado para exemplos), `MnSVersion` `XXX` (um
+  usa `''`). Não vêm da spec;
+- **a 32.158 está indexada, mas o generator não a consulta:** ela está na `3gpp_rel18_all`
+  (141 trechos, só a versão `32158-h60`, com a 4.4.2 e a 6.3.3), e o generator só busca na
+  `3gpp_rel18_28` (`QDRANT_COLLECTION`), que não a tem; o passo de `servers` só vê "See clause
+  4.4.2". Corrigido em 11/dez (antes eu tinha dito que ela não estava indexada). O plano passa a
+  consultar as specs citadas (P31, PLANO passo 6.5); isso não muda esta decisão, porque a 4.4.2
+  dá só exemplos, mas a `description` pode passar a citar a cláusula lida.
+
+**Decisão:** manter a regra de não escrever valor que a spec não dá (copiar o
+`http://example.com/…` seria embutir uma convenção do 3GPP que o generator não deriva), e o
+código acrescentar à `description` de cada variável com `default` vazio uma frase fixa: a spec
+não dá o valor, que depende da instalação — como o `placeholder_servers` faz para o servidor
+inteiro. Frase fixa, escrita pelo código, para ser lida como a ferramenta falando. **Custo:** a
+URL padrão continua `/ProvMnS//…` (o juiz chama o `MnSRoot` vazio de errado, fora do placar).
+
+Também fora do placar, e **não é defeito** pelos `RULES` do analysis (prosa): faltam as
+`description` dos 5 parâmetros de query do GET e do corpo do PATCH.
+
+---
+
+## P39 — A nota das regras do banco (13/dez/2026)
+
+### P39 — Regra reprovada pelo banco é descartada pela nota, e a nota é lida do campo errado
+
+**Estado:** decidido (13/dez), a fazer (PLANO, passo 6.6).
+
+O `_rule_verdict` (`nodes/patcher.py`) decide como cada regra entra no prompt:
+
+- regra que passou na validação do banco: `ok`, qualquer que seja a nota;
+- regra reprovada (incluída à força pelo banco): **descartada** (`drop`, nunca chega ao prompt)
+  se o banco sugeriu descartar, ou se foi marcada (`reflection_flagged`) com nota abaixo de
+  `RULE_RESCUE_CONFIDENCE` (0,7); senão `review` (vai como DISPUTED, com a objeção e o
+  raciocínio, e o modelo decide).
+
+Dois defeitos:
+
+1. **Descartar está errado** (decisão do usuário, 13/dez): uma regra com nota baixa é para ser
+   revista, e o Patcher decide se inclui; não é para sumir antes de alguém a ver;
+2. **a nota é lida de `reflection_confidence`**, mas o banco grava `reflector_score`: nenhuma
+   das 126 regras do banco de 18/nov tem o campo lido, então a nota é sempre "sem nota". Hoje
+   sem efeito, porque as 126 passaram na validação (a nota só é olhada nas reprovadas).
+
+**A nota do banco não indica acerto** (banco de 18/nov): `PatchItem.required` com `value` tem
+1.0 e não é marcada; `MoiChange.required` tem 0.98 e é marcada só por sugerir dividir a regra;
+as duas estão erradas (P33). As notas baixas caem em regras certas: o `filter` do DELETE tem 0.0
+(o analysis julgou melhor que o oficial), o PUT 0.25. Por isso as aprovadas continuam `ok`
+(decisão do usuário): marcá-las como em revisão convidaria o modelo a tirar regras certas.
+
+**Solução:** o caso `drop` sai; toda regra reprovada vai a `review`, com a nota, a objeção e o
+raciocínio; a aprovada continua `ok`. A nota é lida de `reflector_score`, aceitando
+`reflection_confidence` se existir.
+
+## P40 — Os erros conhecidos do banco (13/dez/2026)
+
+### P40 — Erros conhecidos do banco: um documento à parte, aplicado sempre
+
+**Estado:** decidido (13/dez), a fazer (PLANO, passo 6, item 9). O formato (estruturado e
+aplicado pelo código, a recomendação) se confirma ao começar o item.
+
+**A distinção (do usuário, 13/dez):** a precedência (errata > banco > spec > legado >
+convenções) ordena **decisões**, isto é, escolhas entre formas válidas. Um **erro conhecido**
+não é escolha: é algo que as decisões do projeto já julgaram errado, com evidência. Corrigi-lo
+não passa por cima da precedência, que continua valendo.
+
+**A decisão:**
+
+- **erros conhecidos** ficam num documento à parte, do projeto, versionado (fora de
+  `data/inputs/`, que não é versionado), um por spec, escolhido pelo número da spec gerada.
+  Entra sempre, sem o usuário passar nada. O código é genérico; o conteúdo é dado, como a
+  errata do rulesbank;
+- uma entrada só entra com a evidência: a decisão que a julgou (a seção dos `RULES` do
+  `openapi_analysis`, ou o item do rulesbank), o texto normativo e o oficial como confirmação.
+  Depois da geração, uma checagem confere que o documento seguiu cada entrada;
+- **os outros problemas do banco** o usuário olha e corrige na geração pela errata (P28);
+- **não se corrige pela spec sozinha** (decisão do usuário, 13/dez): nem correção automática
+  nem detecção de contradições pela spec. Motivo: quem leria seria um modelo, e no próprio
+  projeto o juiz do analysis errou 16 de 33 julgamentos na revisão de 09/nov antes da revisão
+  humana; os revisores do banco leram a mesma spec e deram nota 1.0 ao `value` no `required`;
+  e o bloco de presença do N.8 do rulesbank regrediu e foi revertido. A precedência não muda.
+
+**As entradas de hoje** (banco de 18/nov), dos casos decididos em
+`openapi_analysis/docs/RULES_rules_bank.md` §5.8 e §5.6:
+
+| Lugar | Correção | Evidência |
+|---|---|---|
+| `components.schemas.MoiChange.required` | tirar `value` | §5.8 ("errado, TS 32.158 §6.3.3"); 32.158 §6.3.3: "When removing a secondary resource, the "value" property is absent"; oficial `[notificationId, op, path]` |
+| `components.schemas.PatchItem.required` | tirar `value` | idem; oficial `[op, path]` |
+
+Os outros casos errados do §5.8 já não chegam ao documento: o `Scope.required` (o banco dá
+`[]`, e o generator não escreve lista vazia, P30 C), `className`/`id` repetidos no DELETE e o
+`Resource` sem `oneOf` (consertados no banco de 18/nov). A regra geral do §5.6 ("`M` sozinho
+não decide": é suporte, não presença) entra só como explicação das entradas, nunca aplicada
+sozinha.
+
+---
+
+## Não são defeitos (registrado para não reabrir)
+
+**`default` e `4XX` + `5XX` na mesma operação — preferência do usuário (12/nov).**
+Histórico: até 09/nov eu contava `4XX`/`5XX` no lugar de `default` como convenção; em
+10/nov registrei aqui a D.10 do rulesbank, que tornava errado um dos lados quando a
+operação tinha os três. **A D.10 foi substituída em 12/nov**, nos dois repositórios:
+
+- **rulesbank (N.37):** não é defeito do banco. A spec escreve o erro de cada método
+  em dois lugares — a tabela de mapeamento, sem código (→ `default`), e a tabela do
+  método, `ErrorResponse 4xx/5xx` (→ `4XX` e `5XX`) — e o banco gera as três regras
+  para o usuário conhecer tudo o que a spec escreve. **A escolha entre elas é de quem
+  gera o YAML** ("errata do openapi_generator, se ele quiser");
+- **openapi_analysis (A.7):** declarar os três é preferência do usuário, não erro.
+  Na medição, com os três presentes, o `default` é julgado como qualquer regra e os
+  ranges contam como "extra, descartável (decisão do usuário)", fora do placar; o
+  juiz recomenda, com citação, qual forma usar em cada operação.
+
+| A operação tem (critério do analysis, 12/nov) | `default` | `4XX` / `5XX` |
+|---|---|---|
+| só `default` | julgado como qualquer regra | — |
+| só `4XX` + `5XX` | — | melhoria |
+| `4XX` + `5XX` + `default` | julgado como qualquer regra | extra, descartável (decisão do usuário) |
+| `default` + um só range | certo | o range: extra errado |
+| um só range, sem `default` | faltando | o range: errado |
+
+**Aqui: decidido em 24/nov (P27).** O generator escreve o item mais certo de cada caso,
+pela convenção do analysis, a não ser que a errata do generator (P28) diga outra coisa. O `eval/comparison.py` não aplica esse critério e não
+vai aplicar: ele vive no `openapi_analysis`, que é a medida oficial.
+
+**Regras que o banco não produziu.** Media types do PATCH (§3.2), respostas 200 e
+204 do PATCH (§3.3), media types alternativos do GET 200 (§3.4), e as 15 ausentes
+do §3.19. Sem regra não há de onde tirar, e supri-las no generator seria embutir
+conhecimento de uma spec específica.
+*Atualização (10/nov):* o princípio vale igual, mas a lacuna mudou de lugar. Desde
+07/nov o rulesbank recebe esses fatos pela **errata** (entrada do usuário, `--aux`,
+"tudo o que a spec não dá"). O banco de 09/nov já traz os media types do PATCH, o
+200 e o 204 do PATCH e os três media types do GET 200. O generator continua sem
+supri-los: eles chegam como regra.
+
+**O `anyOf` de NRMs em `Resource`** (§3.10). Lacuna declarada e não-extraível: a
+lista cresce a cada release e as specs de origem não são citadas pelo documento.
+Decisão registrada do lado do banco de não embutir lista; vale aqui igual.
+*Atualização (10/nov):* a errata passou a dar a composição (`oneOf [objeto, anyOf
+dos 19 NRMs]`), mas o banco de 09/nov ainda não a produz (N.31, R3). Quando
+produzir, chega como regra; o generator continua sem embutir lista.
+*Atualização (24/nov):* o banco de 18/nov produz (`oneOf` e `anyOf` com os 19 `$ref`). A
+lista chega como regra; o que falta aqui é montar a composição (P29).
+*Atualização (11/dez):* montada (P29, em Resolvidos).
+
+**Diferenças que o analysis julga equivalentes ou certas (11/dez).** Decididas nos `RULES`
+de lá (`RULES_generator.md` e `RULES_rules_bank.md` §6.8); não são defeitos daqui, mesmo que a
+conferência rápida as conte (P37):
+
+- a **ordem** dos parâmetros (identificados por `in` e `name`), dos valores de um `enum` e
+  dos nomes de um `required` (comparados como conjuntos);
+- `required: false` explícito num parâmetro, contra a omissão (o padrão do OpenAPI);
+- `MoiChange.properties.path` como `string`, contra o `$ref Uri` do oficial: equivalente;
+- `PatchItem.properties.value` escrito de outra forma: diferente, mas certo;
+- um `operationId` que só o gerado tem: extra útil;
+- prosa (`description`, `summary`) diferente da oficial: nunca é erro;
+- um schema `{}` (qualquer tipo) contra a forma do oficial com o mesmo sentido: equivalente;
+- no DELETE, `scope`, `filter`, `200` e `204` como a regra dá: julgados melhores que o
+  oficial;
+- a chave do callback com `$` (`{$request.body#/…}`): julgada melhor que a oficial e, pela
+  ABNF do OpenAPI, a forma certa; o generator passa a escrevê-la assim por regra explícita
+  (P15, decisão 2 do P33).
+
+---
+
+## Resolvidos
+
+### R1 — O banco endereça ao path parâmetros que o texto atribui a uma operação — fechado (11/dez)
+
+**Fechado (11/dez).** Conferido no banco de 09/nov e de 18/nov e confirmado na execução de
+25/nov. O texto abaixo é o histórico.
+
+**Estado:** resolvido no banco (conferido em 10/nov no banco de 09/nov) e **confirmado na
+execução de 25/nov**: os cinco `query_parameter` do GET saíram no GET, e o DELETE só com
+`scope` e `filter`; nenhum erro de parâmetro na análise de 11/dez. **Era defeito do
+`openapi_rulesbank`, não do generator.**
 **Impacto:** 18 das 28 folhas de contrato perdidas em 20/set.
 
 **Conferido em 10/nov.** No banco de 09/nov os sete `query_parameter` endereçam a
@@ -192,35 +867,12 @@ proibido.
 o `openapi_object` deve endereçar aquela operação e não o path. Texto e
 mapeamento têm de concordar, e a discordância é verificável automaticamente.
 
----
+### R3 — Defeitos do banco de 09/nov que vão aparecer no documento gerado — fechado (11/dez)
 
-## R2 — `NotifyEvent` sai degradado quando a operação gera muitos schemas
-
-**Estado:** aberto, não diagnosticado.
-**Impacto:** 10 das 28 folhas perdidas em 20/set.
-
-`NotifyEvent` saiu como `{type: object}` — sem o `allOf`, sem propriedades —
-enquanto em 19/set saiu completo. Os schemas vizinhos do mesmo grupo
-(`NotifyMoiDeletion`, por exemplo) também perderam propriedades.
-
-A diferença observável está na chamada que os produziu: o PUT gerou **17
-schemas numa única resposta** em 20/set, contra 13 em 19/set. A suspeita é de
-diluição — quanto mais schemas numa resposta, menos detalhe em cada um — mas
-não está verificado.
-
-Sem relação com a correção por blocos: isto acontece na geração da operação,
-antes de qualquer rodada de revisão.
-
-**Lado do banco (10/nov):** a definição de `NotifyEvent` estava numa cláusula sem
-estilo de título (12.1.1.4.1a.10), que caía na seção anterior. O rulesbank resolveu
-(N.10 e N.29 lá). No banco de 09/nov, `NotifyEvent` vem completo (`allOf`, 3
-propriedades, `required [specificProblem]`). A degradação daqui acontecia na
-geração e não depende disso, então continua sem diagnóstico. O banco novo é o teste
-que separa as duas coisas.
-
----
-
-## R3 — Defeitos do banco de 09/nov que vão aparecer no documento gerado
+**Fechado (11/dez).** O banco está fechado e cada item foi conferido na execução de 25/nov
+(ver a atualização de 11/dez abaixo). O único que chega ao documento como erro, o `required`
+com `value` em `MoiChange` e `PatchItem`, é a decisão 1 do P33. O texto abaixo é o
+histórico.
 
 **Estado:** do lado do `openapi_rulesbank`. Registrado aqui para que, ao rodar com
 aquele banco, nada disso seja diagnosticado como defeito do generator ou "consertado"
@@ -253,6 +905,28 @@ regra contra 09/nov e 16/nov, ainda sem medição do analysis):
 | GET 200 | erro do run: duplicado (164 e 189); a causa foi refeita lá depois do run | o GET 200 pode sair com media types repetidos ou partidos; é do banco |
 | N.37 | as três respostas de erro em PUT, GET, PATCH e DELETE; só `4XX` + `5XX` nos 5 callbacks | a escolha agora é daqui (P27) |
 
+**Atualização (11/dez) — o banco está fechado; o que fica permanente na entrada.** A análise
+do banco terminou (ver "O próximo banco de referência"), e a análise de 11/dez do YAML de
+25/nov mostra o que do banco de 18/nov chega ao documento:
+
+- **N.8, `required` com `value`:** a análise julga **errado** o `value` em
+  `MoiChange.required` e em `PatchItem.required` (`RULES_rules_bank.md` §6.8 lá: TS 32.158
+  §6.3.3 dá `required [op, path]`, e o exemplo de `remove` da 12.1.1.4.1a.4 vem sem `value`).
+  O banco mantém assim (aceito pelo usuário lá) e está fechado, então o erro é **permanente na
+  entrada**. É erro conhecido (decidido no analysis), corrigido aqui pelo documento de erros
+  conhecidos (P40, decisão 1 do P33, 13/dez). São 2 dos 7 erros de 11/dez;
+- **N.8, `Scope.required`:** a análise julga errado o `required` no `Scope`; o banco de 18/nov
+  dá `[]`, e desde o conserto C (P30) o generator não escreve `required` vazio. Não aparece em
+  11/dez;
+- **N.35, `className`/`id` repetidos no DELETE:** extra errado na análise do banco; o
+  generator não os repetiu (DELETE só com `scope` e `filter`);
+- **N.31, `Resource`:** o `oneOf` saiu montado (P29) e não há erro dele em 11/dez;
+- **MoiChange.path** (`string` contra o `$ref Uri` do oficial) e **PatchItem.value**: julgados
+  equivalente e diferente-mas-certo (§6.8 lá); não são defeitos ("Não são defeitos").
+
+Fora o N.8, nada do banco aparece como erro em 11/dez: os outros 5 erros são do generator
+(P33).
+
 O banco **declara** os `$ref` que não completou, em `metadata.rules_never_completed`
 (seção, regra, motivo). O generator não lê esse campo (P16). É a informação que o P7
 pede para distinguir "schema que se perdeu" de "tipo que vem de fora". O
@@ -265,342 +939,31 @@ a resposta ao LLM e inflavam a medição. O equivalente aqui é o P26.
 *Atualização (24/nov):* essa retirada foi **desfeita lá em 17/nov** (`1d5990b`), depois
 de três regressões no run de 16/nov; o P26 daqui fica a desfazer pelo mesmo critério.
 
----
+### P11–P16 — Mudanças do banco do rulesbank a conferir aqui (08/nov/2026) — fechado (11/dez)
 
-## P7 — Tipo importado ganha definição local
+**Fechado (11/dez), menos o P15.** P11, P12, P13, P14 e P16 conferidos na execução de
+25/nov. O P15 (o `$` na chave do callback) foi reaberto como entrada própria, no P33–P38. O texto abaixo é o
+histórico.
 
-**Estado:** aberto, com o lado do banco **mudado** (ver "O banco de 09/nov", no fim
-desta entrada). **O maior dos que restam.** Em 20/set: 23 schemas contra os 16 do
-alvo — os 7 a mais são tipos importados com definição inventada. (A subseção abaixo
-cita 28 e 12: são os números de 19/set.)
-**Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.6 e §3.19(a).
+**Estado (11/dez):** conferido na execução de 25/nov e na análise de 11/dez. Só o P15 segue
+aberto (reaberto como entrada própria).
 
-**Releitura (24/nov): o mecanismo é do fluxo daqui, e o banco só mudou quantas vezes ele
-age.** Dois pontos mandam definir um tipo que nenhuma regra define:
+- **P11:** sem erro de serialização na análise;
+- **P12:** `Resource.additionalProperties` saiu `array of object`, dentro do membro `object`
+  do `oneOf`; sem erro;
+- **P13:** os `required` saíram como as regras dizem; o que sobra é o `value` em
+  `MoiChange`/`PatchItem`, que é do banco e permanente (R3, decisão 1 do P33);
+- **P14:** resolvido pelo P27 (só `default` nos 4 métodos, `4XX` + `5XX` nos 5 callbacks); a
+  análise não acusa nada;
+- **P15:** o banco escreve a chave **sem** `$` (`{request.body#/notificationRecipientAddress}`,
+  como o Rel-18), mas o gerado saiu **com** `$` (`{$request.body#/…}`) nos 5 callbacks: o
+  modelo mudou o que a regra diz. A análise julgou a forma com `$` **melhor** que a oficial
+  (é a gramática de expressão em tempo de execução do OpenAPI). Decidido: com `$`, por regra
+  explícita (P15 reaberto);
+- **P16:** os dois campos vão para `x-ai-generation`, e nenhuma lacuna declarada no banco de
+  18/nov.
 
-- o prompt do Patcher (`patcher_prompts.py`, campo `components`) manda incluir um schema
-  "when this operation references it and the document does not define it yet";
-- o Reflector acusa "names a schema this document does not define" (`_structural_checks`),
-  e a correção atende acrescentando uma definição. Só as lacunas que o banco declara
-  (P16) escapam.
-
-No banco de 18/nov os `$ref` dos tipos importados vêm com o arquivo e
-`rules_never_completed` está vazio, então há menos `$ref` locais sem regra, mas qualquer
-um que sobrar (um tipo que o banco esqueceu, uma grafia trocada) ganha definição
-inventada como antes.
-
-**Consertado (24/nov), como decidido:**
-
-- o prompt do Patcher define um schema só quando uma regra recebida o tem como alvo, e diz
-  que um `$ref` local para um tipo sem regra fica como está (a frase "or when this operation
-  references it" saiu);
-- o Reflector marca o candidato "does not define" de um tipo que nenhuma regra (nem o
-  legado) define como NO RULE DEFINES IT, com a ordem de deixar a referência; um tipo que
-  uma regra define continua como candidato comum (o schema se perdeu e deve voltar);
-- um candidato novo, SCHEMA WITHOUT A RULE, acusa um schema definido que nenhuma regra
-  define e o legado não tem, para ser removido;
-- o YAML escrito lista em `x-ai-generation.unresolved-references` cada `$ref` local sem alvo,
-  dizendo se uma regra define o tipo (perdido) ou não (deixado sem definição).
-
-Conferido com dados reais: no YAML de 20/set (`…184338`) a checagem acha exatamente os 7
-tipos inventados (`AttributeValueChangeSet`, `ErrorResponse`, `ErrorResponseDefault`,
-`ErrorResponseGet`, `ErrorResponsePatch`, `Filter`, `Uri`); o YAML oficial, com o banco
-de 18/nov, não tem nada inventado nem sem alvo. `utils/reference_gaps.py`;
-`tests/unit/test_reference_gaps.py` (9 testes). Não medido numa execução real.
-
-Texto da decisão: definir um schema só quando
-uma regra o tem como alvo (`components/schemas/<Nome>`). Um `$ref` local sem regra fica
-como está, visível, e é registrado como lacuna; uma checagem em código acusa ao Reflector
-um schema definido sem nenhuma regra. É a decisão de 10/nov (lacuna visível em vez de
-definição inventada), estendida a todo tipo sem regra e não só aos que o banco declara.
-Efeito esperado: o contador de `$ref` quebrados sobe, e os schemas inventados somem
-(e com eles o P3).
-
-### O que mudou depois de P1
-
-Eu previa que os `$ref` para tipos importados continuassem quebrados depois da
-correção da Phase C. Não foi o que aconteceu: **o Patcher passou a materializá-los
-localmente**, inventando uma definição para cada. O documento tem 28 schemas onde
-o alvo tem 16, e os 12 a mais são exatamente os tipos importados:
-
-```
-AttributeNameValuePairSet, AttributeValueChangeSet, DateTime, ErrorResponse,
-ErrorResponseDefault, ErrorResponseGet, ErrorResponsePatch, Filter,
-NotificationId, SpecificProblem, SystemDN, Uri
-```
-
-Tecnicamente válido — nenhuma referência aponta para o vazio, e por isso o
-contador de `$ref` quebrados zerou. Semanticamente errado: um tipo importado com
-definição local é uma cópia que diverge da original na próxima release do
-documento de origem.
-
-**A troca é ruim para diagnóstico.** Antes o defeito gritava (`$ref` apontando
-para nada); agora é silencioso — um schema plausível a mais no meio de 28. Se o
-número de `$ref` quebrados for usado como métrica, ele passa a dar verde para um
-documento que piorou neste aspecto.
-
-É também a raiz das propriedades sem tipo que restaram (5 ocorrências: `value` e
-`oldValue` em `AttributeValueChangeSet`, `value` em outro ponto): o Patcher sabe
-o nome da propriedade e não o tipo, porque o tipo está no outro documento.
-
-Uma especificação importa tipos de outros documentos. Esses tipos não têm regra
-de definição no banco — e não deveriam ter, porque quem os define é o outro
-documento. Quando uma regra os referencia, o `openapi_value` costuma trazer só
-`#/components/schemas/<Tipo>`, e o generator escreve isso literalmente: nasce uma
-referência local para um schema que ninguém define.
-
-O banco mediu o tamanho disso do lado dele: 33 `$ref` internos quebrados contra
-9 externos corretos, e anotou que **os 33 são todos tipos importados**. Os 9 que
-saíram certos vieram de seções onde o `allOf` já carregava o `$ref` completo — ou
-seja, a informação chega quando está embutida no valor, e se perde quando não
-está.
-
-### Medido no banco i20 (2026-09-19) — a informação em grande parte não está lá
-
-Minha primeira proposta era usar o campo `references` da regra para decidir o
-documento de origem. **Medi, e ele quase sempre vem sem documento:**
-
-```
-referências com `file` preenchido :  9   (NotificationHeader 4, Dn 2,
-                                          NotificationId 2,
-                                          AttributeNameValuePairSet 1)
-referências com `file` VAZIO      : 48   (ErrorResponse 17, Resource 3,
-                                          Filter 3, CorrelatedNotification 3, …)
-```
-
-Os 9 preenchidos são exatamente os 9 `$ref` externos que o rulesbank mediu como
-corretos — batem um a um. Ou seja: **onde o banco sabe o arquivo, ele já acerta;
-onde não sabe, ninguém sabe.** O `schema_name` vem sempre, o `file` quase nunca.
-
-Então não há vínculo escondido para o generator aproveitar. O que **existe** e o
-generator não usa é a informação negativa:
-
-```
-schemas que o banco DEFINE         : 16
-schemas REFERENCIADOS e não definidos : 15
-  AttributeNameValuePairSet, AttributeValueChangeSet, DateTime, Dn,
-  ErrorResponse, ErrorResponseDefault, ErrorResponseGet, ErrorResponsePatch,
-  Filter, NotificationHeader, NotificationId, NotificationType,
-  SpecificProblem, SystemDN, Uri
-```
-
-Esses 15 o banco referencia mas nunca define — e **não é omissão, é o formato**:
-tipos importados não têm cláusula neste documento. O generator hoje não distingue
-"schema que se perdeu no caminho" de "schema que nunca esteve aqui", e escreve
-`$ref` local para os dois.
-
-**O que dá para fazer sem o arquivo:** separar as duas populações, que é
-computável do banco inteiro (define? / referencia?). Isso não produz o `$ref`
-externo correto, mas impede que a ausência seja tratada como defeito a consertar,
-e dá ao Reflector a diferença entre "falta um schema" e "este tipo vem de fora".
-
-**O que NÃO dá:** inventar o nome do arquivo. Sem `file`, escrever
-`TS28623_ComDefs.yaml` seria conhecimento de uma spec específica — proibido. O
-conserto completo depende de o rulesbank preencher o `file`, e é lá que ele deve
-ser pedido.
-
-### O banco de 09/nov — o pedido foi atendido em grande parte (conferido em 10/nov)
-
-O rulesbank implementou em 19/out uma cascata para o nome do arquivo (RASTREIO de
-lá, "A solução implementada: cascata de resolução do filename"): helper_context →
-anexo, lido só por regex e nunca por prompt → RAG → vazio com gap declarado. Desde
-07/nov a errata dá os arquivos que só o Anexo A diz. No banco de 09/nov:
-
-```
-referências                       : 70
-com `file` preenchido             : 31  (ErrorResponse 14, NotificationHeader 5,
-                                         Filter 3, AttributeNameValuePairSet 3,
-                                         Dn 2, NotificationId 2, Uri 1,
-                                         AttributeValueChangeSet 1 — todos ComDefs)
-sem `file`, tipo LOCAL (correto)  : Resource, Scope, PatchItem, NotifyMoi*, …
-sem `file`, tipo IMPORTADO        : ErrorResponseDefault 3, ErrorResponseGet 3,
-                                    ErrorResponsePatch 1, AdditionalText 1
-                                    (+ SpecificProblem no valor)  → R3: N.7, N.34
-```
-
-O que muda aqui:
-
-- para os tipos comuns, o `$ref` externo **chega pronto** na regra. Falta conferir
-  que o generator o copia como está — o prompt diz "an external $ref is copied
-  verbatim" — e que o Reflector não o trata como quebrado (o `_LOCAL_REF` só olha
-  `#/components/schemas/…`, então um externo nunca é candidato: certo);
-- o que sobra são os **defeitos declarados** do banco (R3). Eles estão em
-  `metadata.rules_never_completed`, com o motivo. A separação "define? / referencia?"
-  proposta acima continua valendo, e agora tem uma fonte melhor: o banco **diz**
-  quais `$ref` ficaram incompletos. Usar esse campo é o P16;
-- o mecanismo que inventa a definição local (Patcher ou correção materializando o
-  tipo para o `$ref` resolver) não mudou. Com menos `$ref` locais pendentes, ele tem
-  menos onde agir, mas age igual sobre os que sobram.
-
-**16/nov — para os `$ref` que o banco declara incompletos:** o `rules_never_completed`
-passou a ser lido (P16). A regra chega ao Patcher marcada como lacuna declarada, com a
-ordem de não definir o tipo, e o Reflector recebe o candidato "schema não definido"
-como DECLARED GAP, a não consertar. Decisão aplicada (recomendação de 10/nov): o
-documento fica com a referência sem alvo, visível, em vez de uma definição inventada;
-o contador de `$ref` quebrados sobe por isso, e é o esperado. Continua aberto para os
-tipos importados que o banco **não** declara: aí o mecanismo é o de antes.
-
----
-
-## P8 — Convenção de nomes entre chave de callback e nome de schema
-
-**Estado:** aberto, não iniciado.
-**Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.7, verificado lá contra
-cinco YAMLs.
-
-As duas formas convivem no mesmo documento e **não são a mesma string**:
-
-| | forma | exemplo |
-|---|---|---|
-| chave do callback | lowerCamelCase, siglas preservadas | `notifyMOIAttributeValueChanges` |
-| nome do schema | UpperCamelCase, siglas normalizadas | `NotifyMoiAttributeValueChanges` |
-
-O generator recebe as duas do banco e não as reconcilia. Se escrever a chave com
-a forma do schema, ou o `$ref` com a forma da chave, a referência não resolve e
-vira mais um caso de P2.
-
-É regra de **forma**, não de conteúdo: não depende de que serviço ou tipo seja, e
-por isso cabe numa checagem determinística sobre o documento montado — comparar
-as duas grafias ignorando caixa e apontar quando a que foi escrita não é a que
-aquela posição pede.
-
-**Lado do banco (10/nov):** com a errata, o banco de 09/nov traz as duas formas
-certas (N.19 e grafias da errata lá: chaves `notifyMOI…`, schemas `NotifyMoi…`).
-O risco daqui continua sendo o generator trocar uma pela outra ao escrever. A
-checagem não foi feita.
-
----
-
-## P9 — `$ref` de resposta de erro apontando para o schema de sucesso
-
-**Estado:** a origem foi eliminada no banco; a checagem daqui não foi iniciada.
-(Não confundir com o "P9" do rulesbank, que é o conserto dessa mesma origem.)
-
-**Lado do banco (10/nov):** a regra que produzia isto (o corpo de **sucesso** sem
-código posto em `default`) foi corrigida lá (P9 de lá; D.1/N.25, 08/nov): corpo de
-resultado sem código não gera regra, e corpo de erro sem código vai para `default`
-com o tipo de erro. No banco de 09/nov, o PUT (162) não tem `default` de sucesso. A
-checagem determinística abaixo continua útil como guarda: o Patcher ou a correção
-podem produzir a mesma troca sem regra que a peça.
-**Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.19(c).
-
-A resposta `default` do PUT saiu com `$ref` para o schema do próprio recurso,
-onde o alvo tem o schema de erro do documento importado. É erro de conteúdo, não
-de degradação: o endereço está certo e o valor aponta para outra coisa.
-
-O que o torna detectável sem saber nada da spec: **a resposta de erro de uma
-operação não referencia o mesmo schema que o corpo de sucesso dessa operação.**
-São contratos diferentes por definição. É candidato do Reflector, determinístico.
-
-## P10 — Relatório do Patcher e schemas vazam para dentro da operação (regressão?)
-
-**Estado:** causa achada no código (10/nov). Consertado em parte em 12/nov: o
-relatório do modelo (`applied`/`skipped`/`removed`) passa a ser removido em
-qualquer profundidade (`_strip_report_keys`, que preserva chaves que são nomes,
-como uma propriedade chamada `removed`), com aviso no log
-(`tests/unit/test_correction_report_keys.py`). O que faltava em 12/nov (o saneador da
-forma) entrou em 16/nov, abaixo. **Estado (24/nov): consertado no código; falta só
-confirmar numa execução real** (a medição do PLANO, passo 5).
-
-**Consertado (16/nov):**
-- **shape check** (`utils/document_shape.py`), nos dois merges (Assembler e
-  correção): o que está onde o OpenAPI 3.0 não permite não entra no documento e vira
-  um *shape error* (onde estava, qual regra fere, o conteúdo). Nada é movido. Os
-  erros acumulam em `shape_errors` no estado; o Reflector os recebe como candidatos
-  estruturais, com o conteúdo, e decide se o documento ficou sem algo; o Validator
-  recebe os mesmos erros e escreve o conserto que põe o conteúdo no lugar certo;
-  o Patcher aplica na rodada de correção que já existe. Cada erro é revisto uma
-  vez (o Reflector o passa adiante e o tira do estado). Decisão do usuário: o
-  conserto vem do laço de revisão existente, sem chamada nova;
-- **validade OpenAPI 3.0** (`utils/openapi_validity.py`): as mesmas três checagens
-  da camada 2 do `openapi_analysis` (`schema`, `local_ref`, `semantics`), com a
-  mesma biblioteca (`openapi-spec-validator` 0.9.0, dependência nova) e o mesmo
-  stub para `$ref` externo, sobre o documento como é publicado. Os problemas entram
-  como candidatos do Reflector. Paridade conferida: o YAML de 20/set 19:41 dá
-  exatamente os 18 problemas que o analysis mediu (11 `schema`, 7 `local_ref`); os
-  YAMLs oficiais da ProvMnS e da PerfMnS saem válidos e passam pelo shape check
-  intactos.
-
-Testes: `tests/unit/test_document_shape.py`, `tests/unit/test_openapi_validity.py`.
-Não medido numa execução real.
-**Origem:** `openapi_analysis` (avaliação do generator, camadas 1 e 2), 2026-10-06.
-**Execução:** `data/outputs/test_pipeline/provmns_20260920_194130.yaml` — a rodada
-de 20/set das **19:41**, posterior à de referência (`…184338`).
-
-Defeitos que constam como **resolvidos** aqui (P4 e "Bugs do modo de correção do
-Patcher") reaparecem nesta execução:
-
-- **o relatório do modelo sobre o próprio trabalho vazou para o YAML.** Em
-  `paths./{className}={id}.put.callbacks` há as chaves `applied` (lista de caminhos
-  que o modelo diz ter alterado: `components.Resource`,
-  `components.schemas.MoiChange`, `paths./{className}={id}.patch.requestBody.responses`…)
-  e `removed`; em `paths./{className}={id}.put` há `skipped`, com o texto: *"The
-  requested schema blocks are included under the path-item correction payload because
-  the patcher response schema does not permit a separate root components block in the
-  same correction object."* O filtro de `patcher.py` (~504-511,
-  `k not in ("applied", "skipped", "removed")`) não pega esses níveis;
-- **schemas fora de `components.schemas`.** O `skipped` acima explica: sem poder
-  devolver `components` na raiz da correção, o modelo pôs os schemas dentro do
-  fragmento da operação — há `components` em `put` e em `put.callbacks` (Resource,
-  Scope, MoiChange, NotifyMoiChanges, PatchOperation, ErrorResponsePatch), um **path
-  chamado `components`**, e `MoiChange` / `NotifyMoiAttributeValueChanges` direto em
-  `components` (fora de `schemas`);
-- **chaves que não são operação no path item:** `notifyMOIDeletion` e
-  `$request.body#/notificationTarget` em `paths./{className}={id}`; um callback com o
-  nome de uma expressão (`put.callbacks.'$request.body#/notificationTarget'`);
-- **`responses` dentro do `requestBody`** do PATCH.
-
-Medido pelo `openapi_analysis`: o documento **não é OpenAPI 3.0 válido** — 18
-problemas (11 de estrutura contra o JSON Schema oficial do OpenAPI 3.0 e 7 `$ref`
-internos quebrados: `MoiChange`, `AttributeValueChangeSet`, `ErrorResponsePatch` não
-existem em `components.schemas`). Contrato 38/169 (22,5%), contra 62/169 da rodada de
-28/ago. As duas rodadas anteriores avaliadas lá (`…232853` de 28/ago) são válidas.
-
-O que verificar primeiro: o caminho de **correção** do Patcher — onde os campos de
-relatório são filtrados (só no nível de cima?) e qual formato de resposta impede o
-modelo de devolver `components` na raiz. Relatório completo:
-`openapi_analysis/data/outputs/generator/ProvMnS/provmns_20260920_194130.txt`.
-
-### Causa (leitura do código em 10/nov)
-
-A execução das 19:41 é anterior ao commit `98d0fdc` (20:15), mas o código atual
-**não fecha** nenhum dos caminhos vistos nela:
-
-- **o filtro olha só o primeiro nível.** `content_only` (`patcher.py:508-512`) tira
-  `applied`/`skipped`/`removed` das chaves diretas de `corrected.paths` e
-  `corrected.components`. Um `applied` em `paths./x.put.callbacks` passa;
-- **o merge aceita qualquer chave.** O `merge` da correção (`patcher.py:496-502`) e
-  o `_deep_merge` do Assembler (`assembler.py:55-80`) põem no documento o que vier:
-  um path chamado `components`, uma chave que não é operação no path item, um
-  schema direto em `components`. O RASTREIO de 19/set já anotava que "a guarda no
-  Assembler segue não implementada". O P4 foi fechado pelo prompt, não por código;
-- **a revisão não vê esses casos.** `_structural_checks` (`reflector.py:77`) não
-  confere a forma do documento. `_unreviewed_yaml` (`reflector.py:360-365`) só
-  recolhe, dentro de um path válido, as chaves que são método HTTP, e de
-  `components` só `schemas`. Então `notifyMOIDeletion` sob o path item, ou
-  `components.MoiChange`, só chegam à segunda passagem, pelo documento inteiro, e
-  nunca como candidato determinístico.
-
-O "não permite um bloco `components` na raiz", no `skipped`, não corresponde ao
-schema atual: `PatcherCorrectedDocument` tem `components` na raiz. Ou a resposta é
-de um estado intermediário daquela sessão, ou o modelo leu mal o schema. Os
-defeitos do YAML não dependem disso: com o código de hoje eles entram igual.
-
-**Conserto genérico (vale para qualquer MnS):** um saneador da forma do documento,
-aplicado em todo merge (Assembler e correção):
-- chave de `paths` começa com `/`;
-- um path item só aceita os métodos, `parameters`, `summary`, `description`,
-  `servers` e `$ref`;
-- `components` só aceita as chaves fixas da especificação;
-- os campos de relatório são removidos em qualquer profundidade.
-
-O que for recusado é registrado no log, nunca descartado em silêncio. Além disso, o
-`openapi-spec-validator` como checagem estrutural do documento final (já previsto
-no NODES.md), alimentando os candidatos do Reflector.
-
-## P11–P16 — Mudanças do banco do rulesbank a conferir aqui (08/nov/2026)
-
-**Estado:** a verificar. Nada foi rodado no gerador com elas.
+**Antes:** a verificar. Nada foi rodado no gerador com elas.
 
 **Atualizado em 10/nov** com o run de 09/nov do rulesbank (`04_Problems_ProvMnS.txt`
 de lá) e a leitura do código daqui:
@@ -646,25 +1009,10 @@ Também ainda não medido aqui: o corte do documento passou a ser o `split_secti
 `qdrant_3gpp_rag` (commit `b2afeb7`, 08/nov; N.29 do rulesbank). Na i20 o gerador ganha os 7 títulos
 sem estilo que antes não lia (ex.: 12.1.1.4.1a.10, 12.1.1.2.6) e os títulos de nível 1.
 
----
-
-## P17–P25 — Achados da leitura do código (10/nov/2026)
-
-**Estado (12/nov):** P17, P18, P20 e P22 consertados, com teste; P23 consertado em
-parte. Commits `e2b5697` (P18), `77f8fa2` (P20, P22) e `c1cac5a` (P17, P10 parcial,
-P23 parcial), já no `master`. P19, P21, P24 e P25 seguem abertos. Nada disso
-foi medido numa execução real. Vêm de uma leitura do código inteiro
-contra este documento e o RASTREIO. Os três marcados *(confirmado)* foram
-reproduzidos num script (LangGraph real, `_rule_group_key` real). Os outros são
-leitura de código. Todos são genéricos: nenhum depende de MnS.
-
-Os 16 testes do repositório passam, mas cobrem só o parser de seções e a métrica.
-Os pontos determinísticos onde nasceram os defeitos deste arquivo (P4, P5, os bugs
-do modo de correção, P17, P19, P20, P22) não têm teste: `_rule_group_key`, os dois
-merges, a remoção declarada, `_structural_checks` e `_unreviewed_yaml`. Os
-notebooks de `tests/unit/` não rodam no pytest.
-
 ### P17 — O Validator ainda trunca o documento em 24 000 caracteres
+
+**Fechado.** Consertado em 12/nov (`c1cac5a`), com teste; nenhum sinal dele na execução de
+25/nov.
 
 **Consertado (12/nov):** o Validator recebe o documento inteiro
 (`tests/unit/test_validator_document.py`).
@@ -676,6 +1024,8 @@ sem ver o final dele. Com o P7 inflando os schemas, a parte cortada cresce. Tamb
 não há aviso no log quando o corte acontece.
 
 ### P18 — Resposta estruturada `None` derruba a execução fora da correção
+
+**Fechado.** Consertado em 12/nov (`e2b5697`), com teste.
 
 **Consertado (12/nov):** todas as 11 chamadas com saída estruturada (Planner ×3,
 Reflector ×3, Validator, Patcher ×3, capa) passam por `utils/structured.py`
@@ -695,6 +1045,9 @@ No Planner isso derruba a execução antes do primeiro YAML.
 
 ### P19 — Caminho pontuado não sobrevive a uma chave com ponto *(confirmado)*
 
+**Fechado.** Consertado em 16/nov (`_locate`), com teste. A dificuldade com o `where` que o
+Validator escreve diferente do documento continua, agora como P36.
+
 **Consertado (16/nov):** a remoção declarada resolve o caminho contra as chaves que
 o documento tem (`_locate`, `patcher.py`): junta segmentos, a junção mais longa
 primeiro, e recua quando o resto do caminho não resolve abaixo dela
@@ -712,6 +1065,8 @@ documento.
 
 ### P20 — A Phase B do Planner casa paths por substring *(confirmado)*
 
+**Fechado.** Consertado em 12/nov (`77f8fa2`), com teste.
+
 **Consertado (12/nov):** `_same_path` (`planner.py`) aceita o mesmo path, ou um que
 termine nele (um prefixo de servidor que o LLM da Phase A tenha posto), e nunca um
 path aninhado. Usado na Phase B e no Pass 1 (`tests/unit/test_planner_paths.py`).
@@ -724,14 +1079,9 @@ aparece em FaultMnS, FileDataReporting e Streaming. O comentário justifica o
 substring por um prefixo de servidor que não existe mais nos endereços do banco. O
 conserto é usar igualdade.
 
-### P21 — Regra anexada a uma operação `keep`/`discard` nunca é escrita
-
-Com legado, o Pass 1 produz operações `keep`, e o Patcher as pula sem chamar o LLM
-(`patcher.py:611`). Mas o fallback da Phase C (anexar à operação `[0]`), a Phase B2
-(segurança em todas) e os `attach` das Phases A e C podem cair numa delas, e as
-regras somem sem registro. Hoje está latente, porque as medições rodam sem legado.
-
 ### P22 — `probable_gaps` não chega ao estado *(confirmado)*
+
+**Fechado.** Consertado em 12/nov (`77f8fa2`), com teste.
 
 **Consertado (12/nov):** `extraction_plan` foi declarado em `OpenAPIGenState`, e o
 Planner grava as regras não encaixadas em `x-ai-generation.unplaced-rules`, só
@@ -746,6 +1096,8 @@ ao bloco `x-ai-generation`, junto com o `unresolved_missing` e o
 `rules_never_completed` do banco (P16).
 
 ### P23 — A coleção `spec_tmp_*` vaza fora da CLI — *consertado (24/nov)*
+
+**Fechado.** Consertado em 24/nov.
 
 **Consertado (24/nov):** o `rag/spec_index.py` guarda, no processo, os nomes das coleções
 que criou e ainda não removeu (registrado logo depois de criar). O `finally` do `main.py`
@@ -773,6 +1125,9 @@ O docstring do Loader diz que o Assembler remove a coleção. Quem remove é o
 no Qdrant. O fim do grafo é o Validator → END; a remoção pode ir para lá.
 
 ### P24 — O anexo entra pelo corpus compartilhado *(confirmado e consertado 24/nov)*
+
+**Fechado.** Consertado em 24/nov (`e588959`); o anexo da spec gerada fica fora de todas as
+buscas.
 
 **Consertado (24/nov):** o Loader tira o número da spec do nome do arquivo
 (`28532-i20.md` → `28532`; `rag.retriever.target_annex_exclusion`) e grava em
@@ -813,26 +1168,10 @@ como "resource URI structure server root …" (passo de `servers`) pode trazer o
 `annex: False` nas buscas (N.30 lá), e o `openapi_analysis` marca o anexo no índice.
 Falta conferir se o corpus daqui tem esse campo e passar o filtro.
 
-### P25 — Documentação de apoio descreve o desenho antigo
-
-- `README.md` diz que "todos os nós exceto o loader são stubs" e que os prompts
-  estão "a preencher". Não mostra a CLI `main` nem o `eval`;
-- `NODES.md` descreve stubs, retry por operação e constantes que não existem mais
-  (`MAX_OP_ITERATIONS`, `VALIDATION_ERROR_THRESHOLD`);
-- docstrings: `graph/state.py` e `__init__.py` ainda falam em retry por operação;
-  o passo 5 do Patcher ("On retry") e o `_build_correction_task` são inalcançáveis,
-  porque o modo de construção só roda com `validation_errors` vazio; os campos
-  `reflected_fragment` e `validated_fragments_by_op` e o `ValidationVerdict` não
-  têm consumidor; o Validator preenche `missing_rules: []` por herança; o Planner
-  fala em "três destinos" e lista quatro;
-- configuração: `MODEL` tem como padrão `gpt-4.1-mini` (as medições usam o luna); o
-  Planner usa `with_structured_output` sem `method="function_calling"`, diferente
-  dos outros nós;
-- o RASTREIO, em "O que ainda falta", ainda diz que o Reflector e o Validator são
-  stubs (são implementados desde 23/ago). Esse trecho fica como registro histórico,
-  e a nota de 10/nov lá corrige.
-
 ### P26 — Nomes da TS 28.532 e do YAML alvo nos textos que vão ao LLM (16/nov) — DESFEITO (24/nov)
+
+**Fechado.** Desfeito em 24/nov pelo critério do rulesbank (o exemplo de uma regra geral
+fica).
 
 **Estado (24/nov): desfeito.** As sete trocas voltaram sem alteração (reversão do
 código de `b092dc6`; a frase de `style`/`explode` do P11 fica), e o
@@ -912,9 +1251,26 @@ path em `TargetOperation` (não é schema de saída estruturada) e um comentári
 
 Conserto: exemplos neutros, que mostrem a forma sem o valor de uma spec real.
 
----
+### P17–P26 — Nota de origem dos achados da leitura do código (10/nov)
 
-## Releitura de 24/nov — o que é do fluxo daqui e o que depende do banco
+**Estado (12/nov):** P17, P18, P20 e P22 consertados, com teste; P23 consertado em
+parte. Commits `e2b5697` (P18), `77f8fa2` (P20, P22) e `c1cac5a` (P17, P10 parcial,
+P23 parcial), já no `master`. P19, P21, P24 e P25 seguem abertos. Nada disso
+foi medido numa execução real. Vêm de uma leitura do código inteiro
+contra este documento e o RASTREIO. Os três marcados *(confirmado)* foram
+reproduzidos num script (LangGraph real, `_rule_group_key` real). Os outros são
+leitura de código. Todos são genéricos: nenhum depende de MnS.
+
+Os 16 testes do repositório passam, mas cobrem só o parser de seções e a métrica.
+Os pontos determinísticos onde nasceram os defeitos deste arquivo (P4, P5, os bugs
+do modo de correção, P17, P19, P20, P22) não têm teste: `_rule_group_key`, os dois
+merges, a remoção declarada, `_structural_checks` e `_unreviewed_yaml`. Os
+notebooks de `tests/unit/` não rodam no pytest.
+
+### Releitura de 24/nov — o que é do fluxo daqui e o que depende do banco — histórico
+
+**Histórico (11/dez).** O estado de cada linha da tabela está agora na entrada própria; as
+abertas estão em "Em aberto".
 
 Em 24/nov eu tinha dito que a maioria dos problemas antigos só se resolveria depois de
 medir, porque dependia do banco. Relidos contra o código, quase todos são defeitos do fluxo
@@ -935,11 +1291,11 @@ R1, P12, P13 e P15, que só precisam ser conferidos numa execução.
 
 A ordem está em [PLANO.md](PLANO.md).
 
----
+### P27 — `default` × `4XX`/`5XX`: o generator escreve o item mais certo de cada caso — fechado (11/dez)
 
-## P27–P29 — O que cabe ao generator depois das decisões de 12–18/nov (24/nov/2026)
-
-### P27 — `default` × `4XX`/`5XX`: o generator escreve o item mais certo de cada caso
+**Fechado (11/dez).** Confirmado na execução de 25/nov e na análise de 11/dez: só `default`
+nos 4 métodos, `4XX` + `5XX` nos 5 callbacks, nenhuma operação no caso "default ou 4XX +
+5XX" e nenhum erro de resposta. O texto abaixo é o histórico.
 
 **Estado:** decidido pelo usuário (24/nov) e consertado (24/nov):
 `utils/error_responses.py` (`select_error_responses`), chamado no início do Planner; 12
@@ -975,126 +1331,11 @@ que conta como certo, a não ser que a errata do generator (P28) diga outra cois
 **Descartado:** escrever um range sozinho como `default` (muda o código que o banco
 declarou); seguir a recomendação do juiz por operação (chamada de LLM, menos previsível).
 
-### P28 — O generator não tem errata do usuário
+### P30 — Os defeitos da execução de 24/nov e os consertos pontuais (A–F) — fechado (11/dez)
 
-**Estado:** decidido (24/nov), a implementar (PLANO, passo 3).
-
-O rulesbank tem `--aux`: um ou mais arquivos markdown com texto livre, cada um cortado em
-16.000 caracteres, num bloco único (`ERRATA_BLOCK`, `prompts/user_context.py` lá) que entra
-igual em todos os prompts que decidem uma regra. Uma regra que segue a errata nunca é
-julgada de novo contra o texto. Aqui não havia entrada nenhuma: o `main.py` só tem
-`--spec-doc`, `--rules-bank`, `--target`, `--legacy-openapi` e `--output`.
-
-**Decisões do usuário (24/nov):**
-
-1. **A errata é lida por LLM, como no rulesbank.** Foi descartado um formato fixo que o
-   código lesse direto (por exemplo uma seção `## Error responses` com `form: ranges`): o
-   usuário pode errar o formato, e essa é a falha mais fácil de acontecer. Também foi
-   descartada uma chamada extra que traduzisse a errata numa instrução estruturada (é a
-   chamada que o rulesbank descartou em 13/nov: uma decisão nova que falha sem aviso).
-2. **Todos os nós com LLM leem a errata:** Loader (capa e `servers`), Planner (Pass 1,
-   Phase A, Phase C), Patcher (construção e correção), Reflector e Validator. Com um alcance
-   parcial, um nó que não vê a errata "corrige de volta" o que veio dela: foi o que
-   aconteceu no rulesbank em 09/nov (o Reflector marcou o 204 do PATCH, que vinha da
-   errata, por não estar na seção).
-3. **Cada prompt tem uma versão com errata.** Para não manter duas cópias à mão (são uns
-   10 prompts, e um conserto feito num e esquecido na cópia é o padrão que já se viu aqui),
-   o código monta a versão com errata como o prompt de hoje mais um bloco comum. Sem
-   errata, o prompt fica exatamente como está.
-4. **Precedência:** a errata do usuário é sempre a maior. Depois: banco de regras > texto
-   da spec > YAML legado > convenções.
-5. **O YAML tem de sair válido.** A validade (forma OpenAPI 3.0, `$ref` local com alvo,
-   regras semânticas; `utils/openapi_validity.py`) não é uma fonte na precedência: é uma
-   exigência sobre o resultado. Uma entrada da errata que deixaria o YAML inválido não é
-   aplicada dessa forma; o gerador escreve a forma válida mais próxima, se houver, e
-   registra no `x-ai-generation` o que não pôde ser aplicado e por quê.
-
-**As respostas de erro com errata (P27).** A tabela continua rodando. Sem errata, as
-regras que ela deixa de fora não chegam ao Patcher, como hoje. Com errata, elas não são
-apagadas: vão ao Patcher marcadas como postas de lado pela convenção, para escrever só se
-a errata pedir. Se a errata não falar de respostas de erro, vale a convenção; se pedir os
-ranges, o Patcher os escreve, e o Reflector, que também lê a errata, aceita. O
-`x-ai-generation` registra os arquivos de errata usados e as regras postas de lado que o
-Patcher escreveu.
-
-**Dois avisos do rulesbank que entram no desenho:**
-
-- **N.38b lá:** com a errata em todos os prompts, as renomeações de tipo foram aplicadas
-  também aos nomes das notificações. O bloco diz que cada entrada vale só para o que nomeia.
-- **A errata é a do generator.** A do rulesbank não vem para cá: o banco já a aplicou, e
-  ela seria aplicada duas vezes.
-
-As checagens em código (shape, validade, serialização, lacunas declaradas) continuam; os
-candidatos que geram são julgados pelo Reflector já com a errata, menos a validade, que
-vale sempre.
-
-### P29 — O Patcher não monta o `oneOf` que o banco passou a escrever (N.31 lá)
-
-**Estado:** consertado (24/nov), opção (ii), ainda não medido numa execução real.
-
-- **Prompt do Patcher** ("SCHEMA COMPOSITION"): cada membro pela forma da regra; as
-  propriedades, o `required` e o `additionalProperties` do raiz vão dentro do membro
-  `object`, nunca ao lado do `oneOf`/`anyOf` (com o motivo da norma); a regra `anyOf` do
-  raiz é o membro aninhado, escrito uma vez; o `Resource` como exemplo; com dois membros
-  `object`, escrever sem adivinhar.
-- **Checagem em código** (`utils/composition_check.py`), candidato COMPOSITION MISASSEMBLED
-  no Reflector: conteúdo do membro escrito ao lado do `oneOf`/`anyOf`, e a composição
-  aninhada escrita ao lado em vez de dentro. Não move nada; o laço de correção conserta. Só
-  `oneOf`/`anyOf`: no `allOf` as duas posições são legais (o Reflector já diz isso).
-- **Dois membros `object`:** não checado; registrado em
-  `x-ai-generation.ambiguous-compositions`.
-- Conferido: o `Resource` oficial passa com o banco de 18/nov; a montagem errada é acusada
-  (2 candidatos). `tests/unit/test_composition_check.py` (7 testes).
-
-**A norma decide a montagem (análise de 24/nov).** No `oneOf` a instância casa com uma e só
-uma alternativa, no `anyOf` com uma ou mais (OpenAPI 3.0.1, Schema Object; TS 29.501
-5.2.4.5), e palavras-chave no mesmo nível de um schema valem todas ao mesmo tempo. Testado
-com um validador JSON Schema (os `$ref` externos trocados por um schema local):
-
-| Instância | Oficial: propriedades no membro `object`, `anyOf` aninhado | Errada: propriedades no raiz, `anyOf` ao lado do `oneOf` |
-|---|---|---|
-| recurso genérico `{id}` | válida | inválida (o `anyOf` do raiz exige um NRM) |
-| recurso de NRM | válida | inválida (exige `id` e casa com os dois membros do `oneOf`) |
-
-A forma errada recusa todos os recursos; a única leitura das regras do banco é a oficial.
-A camada 1 do `openapi_analysis` dava as mesmas 8 regras para as duas montagens (endereça
-tudo pelo raiz); o usuário informou em 24/nov que o conserto lá já foi feito
-(`judge/group_parts.py` trata as chaves de um membro inline escritas no raiz).
-
-**Decisão do usuário (24/nov): opção (ii).** O prompt do Patcher aprende a forma, e uma
-checagem em código confere a montagem e acusa ao Reflector, sem mover nada, como o shape
-check. Descartadas: (i) só o prompt (um erro do LLM passaria sem ninguém ver fora das
-execuções medidas) e (iii) o código montar sozinho (move conteúdo, contra o que foi
-decidido para o shape check).
-
-Em 18/nov o rulesbank convencionou como escrever uma composição (RASTREIO de lá,
-"`oneOf`/`anyOf` como regra"; é a forma em que o `openapi_analysis` extrai):
-
-- `oneOf`/`anyOf` é **uma** regra no schema raiz, com a lista dos membros em ordem: tipo
-  nomeado → `$ref: '<ref>'`; primitivo → o tipo; objeto inline → `object`; composição
-  aninhada → `<palavra-chave>: [<membros>]`;
-- uma composição aninhada é também uma regra própria no raiz;
-- as propriedades, o `required` e o `additionalProperties` de um membro objeto inline são
-  regras do raiz.
-
-O banco de 18/nov traz o `Resource` assim: `oneOf = [object, anyOf: [<19 $ref>]]`,
-`anyOf = [<19 $ref>]`, as 4 propriedades, `required [id]` e `additionalProperties`. O
-Patcher (`patcher_prompts.py`, "SCHEMA COMPOSITION") só sabe pôr as propriedades próprias
-no 2º membro de um `allOf`. Não monta o membro `object` de um `oneOf` com as propriedades
-do raiz, e tende a escrever a regra `anyOf` como palavra-chave solta ao lado do `oneOf`, em
-vez de membro aninhado. Sem isso, o `Resource` sai errado na medição, mesmo com o banco
-certo.
-
-**Limite do banco, não do generator:** com dois membros inline (FaultMnS
-`ThresholdLevelInd`: `up` num, `down` no outro), as regras endereçadas pelo raiz não dizem
-de qual membro é cada propriedade. Aí o generator não tem como remontar; registrar e não
-adivinhar.
-
----
-
-## P30–P32 — A primeira execução com o banco de 18/nov (24/nov/2026)
-
-### P30 — Os defeitos da execução de 24/nov e os consertos pontuais (A–F)
+**Fechado (11/dez).** B–F feitos (24/nov); o A ficou dispensado pelo P32. Na execução de
+25/nov nenhum dos cinco defeitos voltou: os 16 schemas, nenhum shape error na construção,
+documento válido. O texto abaixo é o histórico.
 
 **Estado:** diagnosticado pelo log e pelo YAML. Consertos B, C, D, E e F feitos (24/nov),
 um commit cada; o A não, porque o P32 o substitui. Não rodado numa execução real.
@@ -1149,32 +1390,11 @@ proposta do P32, o A deixa de ser necessário (o código decide o lugar); B, C, 
 O E vem da porta da camada 2 do `openapi_analysis`: a conferir se lá o `best_match` tem o
 mesmo efeito.
 
-### P31 — O contexto que os modelos recebem é, em boa parte, errado ou ruído
+### P32 — Uma peça por chamada, e o código monta o documento — fechado (11/dez)
 
-**Estado:** conferido em 24/nov (buscas reproduzidas com as mesmas consultas da execução).
-
-| Onde | O que recebe | Evidência |
-|---|---|---|
-| Patcher, trechos da spec | 4 trechos do corpus da série 28 inteira, pela consulta "método path — dois nomes" | PUT e PATCH: trechos da **TS 28.831** (relatório técnico, propostas de CR para `modifyMOIAttributes`); GET e DELETE: o mapeamento **YANG/Netconf** (12.1.3), não a solução REST. Nada sobre os schemas que a chamada escreve |
-| Planner, referência OpenAPI | consulta com o nome 3GPP ("Resource", "Insert", "GET /{className}={id} — getMOIAttributes") | para "Resource" volta o *External Documentation Object*; 16 a 20 mil caracteres sem relação em cada uma das ~20 chamadas da Phase A e da Phase C |
-| Phase C | um LLM decide quais operações usam um schema | errou o `NotifyEvent` ("no operation claims it"), que a regra do callback `notifyEvent` do PUT referencia |
-| A spec da execução | o Loader tem todas as seções normativas (`parsed_spec_sections`) e um índice próprio | só a capa e o `servers` usam; o `parsed_spec_sections` não é lido por nenhum nó |
-| Nome de schema | `_rule_group_key` aceita `[A-Za-z0-9_]+` | um nome com `-` ou `.` (os NRM têm `resources-nrNrm`) não é agrupado: a regra vira `unplaced-rules` |
-
-**Não está adaptado à forma nova do RAG.** O `qdrant_3gpp_rag` indexa por trecho
-`spec_number`, `clause`, `defines` e `annex` (por exemplo, `MoiChange` definido em
-12.1.1.4.1a.4, `CorrelatedNotification` em 12.1.1.4.1a.3). E **cada regra traz a cláusula de
-origem** (`section_title`, "12.1.1.4.1a.3 Type CorrelatedNotification") e a frase
-(`rule_text`); ao Patcher só chega a frase. O contexto exato de uma chamada são as cláusulas
-de origem das regras que ela recebe, que o generator já tem pelo número, sem busca por
-similaridade.
-
-**Junto com o tamanho:** cada chamada do Patcher recebeu as regras da operação somadas às de
-todos os schemas ligados a ela pela Phase C (GET 49, PUT 70, PATCH 54, DELETE 15: 188
-entregas para 118 regras; o mesmo schema a 3 ou 4 chamadas), e o documento inteiro como
-"document so far".
-
-### P32 — Uma peça por chamada, e o código monta o documento
+**Fechado (11/dez).** Feito em 25/nov (`064a948`, `d56b0e2`) e medido em 11/dez (P33). O que
+ficou dele está aberto como P35 (coerência entre peças) e P36 (edições que não acham o
+lugar). O texto abaixo é o histórico.
 
 **Estado:** feito (25/nov), depois dos consertos B–F, como combinado. Testes passam (119).
 Rodado em 25/nov: 77% de contrato (59% em 24/nov), os 16 schemas. O que foi feito está em "O que foi feito", no fim
@@ -1321,61 +1541,415 @@ Rel-18:
   correções vieram com a expressão do callback entre aspas simples
   (`'{$request.body#/…}'`), e o código, certo, não achou o lugar e não mexeu; na última
   revisão, as 10 pendentes pedem "serializar `4XX` como chave entre aspas", que é questão do
-  YAML escrito, não do documento. Os dois são do Reflector/Validator, a decidir.
+  YAML escrito, não do documento. Os dois são do Reflector/Validator, a decidir (P36).
 
----
+### P3 — Propriedades sem tipo no documento — resolvido (11/dez)
 
-## Não são defeitos (registrado para não reabrir)
+**Resolvido (11/dez), junto com o P7.** Na execução de 25/nov não há tipo inventado (os 16
+schemas são os do alvo), e as únicas propriedades sem tipo são `MoiChange.value`/`oldValue`
+e `PatchItem.value`, que a regra dá como qualquer tipo (`{}`, N.36); a análise de 11/dez as
+julga certas. O texto abaixo é o histórico.
 
-**`default` e `4XX` + `5XX` na mesma operação — preferência do usuário (12/nov).**
-Histórico: até 09/nov eu contava `4XX`/`5XX` no lugar de `default` como convenção; em
-10/nov registrei aqui a D.10 do rulesbank, que tornava errado um dos lados quando a
-operação tinha os três. **A D.10 foi substituída em 12/nov**, nos dois repositórios:
+**Estado:** aberto, em queda. 3 ocorrências em 20/set (eram 5 em 19/set, 7 na
+execução intermediária).
 
-- **rulesbank (N.37):** não é defeito do banco. A spec escreve o erro de cada método
-  em dois lugares — a tabela de mapeamento, sem código (→ `default`), e a tabela do
-  método, `ErrorResponse 4xx/5xx` (→ `4XX` e `5XX`) — e o banco gera as três regras
-  para o usuário conhecer tudo o que a spec escreve. **A escolha entre elas é de quem
-  gera o YAML** ("errata do openapi_generator, se ele quiser");
-- **openapi_analysis (A.7):** declarar os três é preferência do usuário, não erro.
-  Na medição, com os três presentes, o `default` é julgado como qualquer regra e os
-  ranges contam como "extra, descartável (decisão do usuário)", fora do placar; o
-  juiz recomenda, com citação, qual forma usar em cada operação.
+O caso original — o callback `notifyMOICreation` com `href: {}`,
+`notificationId: {}`, `eventTime: {}` — não ocorre mais, porque os schemas que o
+descrevem voltaram com P1. As que restam são `value` e `oldValue` dentro de
+tipos importados que o Patcher materializou localmente sabendo os nomes e não
+os tipos.
 
-| A operação tem (critério do analysis, 12/nov) | `default` | `4XX` / `5XX` |
+*Atualização (24/nov):* continua sendo o P7, consertado junto: sem tipos inventados, as
+propriedades sem tipo dentro deles também somem.
+
+**É P7 se manifestando**, e não tem conserto próprio: quando o tipo deixar de
+ganhar definição local, a propriedade sem tipo vai junto.
+
+### R2 — `NotifyEvent` sai degradado quando a operação gera muitos schemas — resolvido (11/dez)
+
+**Resolvido (11/dez), sem diagnóstico próprio.** Com o banco de 18/nov e uma peça por
+chamada (P32), `NotifyEvent` saiu completo na execução de 25/nov (`allOf`, as propriedades,
+`required [specificProblem]`), e a análise de 11/dez não acusa nada nele além do
+`requestBody.required` do callback (P35), que é de outra peça. Se voltar, o primeiro
+suspeito é uma resposta grande de novo. O texto abaixo é o histórico.
+
+**Estado:** aberto, não diagnosticado.
+**Impacto:** 10 das 28 folhas perdidas em 20/set.
+
+`NotifyEvent` saiu como `{type: object}` — sem o `allOf`, sem propriedades —
+enquanto em 19/set saiu completo. Os schemas vizinhos do mesmo grupo
+(`NotifyMoiDeletion`, por exemplo) também perderam propriedades.
+
+A diferença observável está na chamada que os produziu: o PUT gerou **17
+schemas numa única resposta** em 20/set, contra 13 em 19/set. A suspeita é de
+diluição — quanto mais schemas numa resposta, menos detalhe em cada um — mas
+não está verificado.
+
+Sem relação com a correção por blocos: isto acontece na geração da operação,
+antes de qualquer rodada de revisão.
+
+**Lado do banco (10/nov):** a definição de `NotifyEvent` estava numa cláusula sem
+estilo de título (12.1.1.4.1a.10), que caía na seção anterior. O rulesbank resolveu
+(N.10 e N.29 lá). No banco de 09/nov, `NotifyEvent` vem completo (`allOf`, 3
+propriedades, `required [specificProblem]`). A degradação daqui acontecia na
+geração e não depende disso, então continua sem diagnóstico. O banco novo é o teste
+que separa as duas coisas.
+
+### P7 — Tipo importado ganha definição local — resolvido (11/dez)
+
+**Resolvido (11/dez).** O conserto de 24/nov (só se define o tipo que uma regra tem como
+alvo; `$ref` local sem regra vira lacuna) foi confirmado na execução de 25/nov: 16 schemas,
+os 16 do alvo, nenhum inventado, nenhum `$ref` local sem destino; a análise de 11/dez não
+acusa schema a mais. O texto abaixo é o histórico.
+
+**Estado:** aberto, com o lado do banco **mudado** (ver "O banco de 09/nov", no fim
+desta entrada). **O maior dos que restam.** Em 20/set: 23 schemas contra os 16 do
+alvo — os 7 a mais são tipos importados com definição inventada. (A subseção abaixo
+cita 28 e 12: são os números de 19/set.)
+**Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.6 e §3.19(a).
+
+**Releitura (24/nov): o mecanismo é do fluxo daqui, e o banco só mudou quantas vezes ele
+age.** Dois pontos mandam definir um tipo que nenhuma regra define:
+
+- o prompt do Patcher (`patcher_prompts.py`, campo `components`) manda incluir um schema
+  "when this operation references it and the document does not define it yet";
+- o Reflector acusa "names a schema this document does not define" (`_structural_checks`),
+  e a correção atende acrescentando uma definição. Só as lacunas que o banco declara
+  (P16) escapam.
+
+No banco de 18/nov os `$ref` dos tipos importados vêm com o arquivo e
+`rules_never_completed` está vazio, então há menos `$ref` locais sem regra, mas qualquer
+um que sobrar (um tipo que o banco esqueceu, uma grafia trocada) ganha definição
+inventada como antes.
+
+**Consertado (24/nov), como decidido:**
+
+- o prompt do Patcher define um schema só quando uma regra recebida o tem como alvo, e diz
+  que um `$ref` local para um tipo sem regra fica como está (a frase "or when this operation
+  references it" saiu);
+- o Reflector marca o candidato "does not define" de um tipo que nenhuma regra (nem o
+  legado) define como NO RULE DEFINES IT, com a ordem de deixar a referência; um tipo que
+  uma regra define continua como candidato comum (o schema se perdeu e deve voltar);
+- um candidato novo, SCHEMA WITHOUT A RULE, acusa um schema definido que nenhuma regra
+  define e o legado não tem, para ser removido;
+- o YAML escrito lista em `x-ai-generation.unresolved-references` cada `$ref` local sem alvo,
+  dizendo se uma regra define o tipo (perdido) ou não (deixado sem definição).
+
+Conferido com dados reais: no YAML de 20/set (`…184338`) a checagem acha exatamente os 7
+tipos inventados (`AttributeValueChangeSet`, `ErrorResponse`, `ErrorResponseDefault`,
+`ErrorResponseGet`, `ErrorResponsePatch`, `Filter`, `Uri`); o YAML oficial, com o banco
+de 18/nov, não tem nada inventado nem sem alvo. `utils/reference_gaps.py`;
+`tests/unit/test_reference_gaps.py` (9 testes). Não medido numa execução real.
+
+Texto da decisão: definir um schema só quando
+uma regra o tem como alvo (`components/schemas/<Nome>`). Um `$ref` local sem regra fica
+como está, visível, e é registrado como lacuna; uma checagem em código acusa ao Reflector
+um schema definido sem nenhuma regra. É a decisão de 10/nov (lacuna visível em vez de
+definição inventada), estendida a todo tipo sem regra e não só aos que o banco declara.
+Efeito esperado: o contador de `$ref` quebrados sobe, e os schemas inventados somem
+(e com eles o P3).
+
+#### O que mudou depois de P1
+
+Eu previa que os `$ref` para tipos importados continuassem quebrados depois da
+correção da Phase C. Não foi o que aconteceu: **o Patcher passou a materializá-los
+localmente**, inventando uma definição para cada. O documento tem 28 schemas onde
+o alvo tem 16, e os 12 a mais são exatamente os tipos importados:
+
+```
+AttributeNameValuePairSet, AttributeValueChangeSet, DateTime, ErrorResponse,
+ErrorResponseDefault, ErrorResponseGet, ErrorResponsePatch, Filter,
+NotificationId, SpecificProblem, SystemDN, Uri
+```
+
+Tecnicamente válido — nenhuma referência aponta para o vazio, e por isso o
+contador de `$ref` quebrados zerou. Semanticamente errado: um tipo importado com
+definição local é uma cópia que diverge da original na próxima release do
+documento de origem.
+
+**A troca é ruim para diagnóstico.** Antes o defeito gritava (`$ref` apontando
+para nada); agora é silencioso — um schema plausível a mais no meio de 28. Se o
+número de `$ref` quebrados for usado como métrica, ele passa a dar verde para um
+documento que piorou neste aspecto.
+
+É também a raiz das propriedades sem tipo que restaram (5 ocorrências: `value` e
+`oldValue` em `AttributeValueChangeSet`, `value` em outro ponto): o Patcher sabe
+o nome da propriedade e não o tipo, porque o tipo está no outro documento.
+
+Uma especificação importa tipos de outros documentos. Esses tipos não têm regra
+de definição no banco — e não deveriam ter, porque quem os define é o outro
+documento. Quando uma regra os referencia, o `openapi_value` costuma trazer só
+`#/components/schemas/<Tipo>`, e o generator escreve isso literalmente: nasce uma
+referência local para um schema que ninguém define.
+
+O banco mediu o tamanho disso do lado dele: 33 `$ref` internos quebrados contra
+9 externos corretos, e anotou que **os 33 são todos tipos importados**. Os 9 que
+saíram certos vieram de seções onde o `allOf` já carregava o `$ref` completo — ou
+seja, a informação chega quando está embutida no valor, e se perde quando não
+está.
+
+#### Medido no banco i20 (2026-09-19) — a informação em grande parte não está lá
+
+Minha primeira proposta era usar o campo `references` da regra para decidir o
+documento de origem. **Medi, e ele quase sempre vem sem documento:**
+
+```
+referências com `file` preenchido :  9   (NotificationHeader 4, Dn 2,
+                                          NotificationId 2,
+                                          AttributeNameValuePairSet 1)
+referências com `file` VAZIO      : 48   (ErrorResponse 17, Resource 3,
+                                          Filter 3, CorrelatedNotification 3, …)
+```
+
+Os 9 preenchidos são exatamente os 9 `$ref` externos que o rulesbank mediu como
+corretos — batem um a um. Ou seja: **onde o banco sabe o arquivo, ele já acerta;
+onde não sabe, ninguém sabe.** O `schema_name` vem sempre, o `file` quase nunca.
+
+Então não há vínculo escondido para o generator aproveitar. O que **existe** e o
+generator não usa é a informação negativa:
+
+```
+schemas que o banco DEFINE         : 16
+schemas REFERENCIADOS e não definidos : 15
+  AttributeNameValuePairSet, AttributeValueChangeSet, DateTime, Dn,
+  ErrorResponse, ErrorResponseDefault, ErrorResponseGet, ErrorResponsePatch,
+  Filter, NotificationHeader, NotificationId, NotificationType,
+  SpecificProblem, SystemDN, Uri
+```
+
+Esses 15 o banco referencia mas nunca define — e **não é omissão, é o formato**:
+tipos importados não têm cláusula neste documento. O generator hoje não distingue
+"schema que se perdeu no caminho" de "schema que nunca esteve aqui", e escreve
+`$ref` local para os dois.
+
+**O que dá para fazer sem o arquivo:** separar as duas populações, que é
+computável do banco inteiro (define? / referencia?). Isso não produz o `$ref`
+externo correto, mas impede que a ausência seja tratada como defeito a consertar,
+e dá ao Reflector a diferença entre "falta um schema" e "este tipo vem de fora".
+
+**O que NÃO dá:** inventar o nome do arquivo. Sem `file`, escrever
+`TS28623_ComDefs.yaml` seria conhecimento de uma spec específica — proibido. O
+conserto completo depende de o rulesbank preencher o `file`, e é lá que ele deve
+ser pedido.
+
+#### O banco de 09/nov — o pedido foi atendido em grande parte (conferido em 10/nov)
+
+O rulesbank implementou em 19/out uma cascata para o nome do arquivo (RASTREIO de
+lá, "A solução implementada: cascata de resolução do filename"): helper_context →
+anexo, lido só por regex e nunca por prompt → RAG → vazio com gap declarado. Desde
+07/nov a errata dá os arquivos que só o Anexo A diz. No banco de 09/nov:
+
+```
+referências                       : 70
+com `file` preenchido             : 31  (ErrorResponse 14, NotificationHeader 5,
+                                         Filter 3, AttributeNameValuePairSet 3,
+                                         Dn 2, NotificationId 2, Uri 1,
+                                         AttributeValueChangeSet 1 — todos ComDefs)
+sem `file`, tipo LOCAL (correto)  : Resource, Scope, PatchItem, NotifyMoi*, …
+sem `file`, tipo IMPORTADO        : ErrorResponseDefault 3, ErrorResponseGet 3,
+                                    ErrorResponsePatch 1, AdditionalText 1
+                                    (+ SpecificProblem no valor)  → R3: N.7, N.34
+```
+
+O que muda aqui:
+
+- para os tipos comuns, o `$ref` externo **chega pronto** na regra. Falta conferir
+  que o generator o copia como está — o prompt diz "an external $ref is copied
+  verbatim" — e que o Reflector não o trata como quebrado (o `_LOCAL_REF` só olha
+  `#/components/schemas/…`, então um externo nunca é candidato: certo);
+- o que sobra são os **defeitos declarados** do banco (R3). Eles estão em
+  `metadata.rules_never_completed`, com o motivo. A separação "define? / referencia?"
+  proposta acima continua valendo, e agora tem uma fonte melhor: o banco **diz**
+  quais `$ref` ficaram incompletos. Usar esse campo é o P16;
+- o mecanismo que inventa a definição local (Patcher ou correção materializando o
+  tipo para o `$ref` resolver) não mudou. Com menos `$ref` locais pendentes, ele tem
+  menos onde agir, mas age igual sobre os que sobram.
+
+**16/nov — para os `$ref` que o banco declara incompletos:** o `rules_never_completed`
+passou a ser lido (P16). A regra chega ao Patcher marcada como lacuna declarada, com a
+ordem de não definir o tipo, e o Reflector recebe o candidato "schema não definido"
+como DECLARED GAP, a não consertar. Decisão aplicada (recomendação de 10/nov): o
+documento fica com a referência sem alvo, visível, em vez de uma definição inventada;
+o contador de `$ref` quebrados sobe por isso, e é o esperado. Continua aberto para os
+tipos importados que o banco **não** declara: aí o mecanismo é o de antes.
+
+### P10 — Relatório do Patcher e schemas vazam para dentro da operação (regressão?) — resolvido (11/dez)
+
+**Resolvido (11/dez).** Confirmado na execução de 25/nov: nenhuma chave de relatório
+(`applied`/`skipped`/`removed`) no documento, nenhum schema dentro de operação, e o YAML é
+válido; com o P32, o código põe cada peça no endereço e a correção é por edição, então o
+modelo não devolve mais blocos inteiros. O texto abaixo é o histórico.
+
+**Estado:** causa achada no código (10/nov). Consertado em parte em 12/nov: o
+relatório do modelo (`applied`/`skipped`/`removed`) passa a ser removido em
+qualquer profundidade (`_strip_report_keys`, que preserva chaves que são nomes,
+como uma propriedade chamada `removed`), com aviso no log
+(`tests/unit/test_correction_report_keys.py`). O que faltava em 12/nov (o saneador da
+forma) entrou em 16/nov, abaixo. **Estado (24/nov): consertado no código; falta só
+confirmar numa execução real** (a medição do PLANO, passo 5).
+
+**Consertado (16/nov):**
+- **shape check** (`utils/document_shape.py`), nos dois merges (Assembler e
+  correção): o que está onde o OpenAPI 3.0 não permite não entra no documento e vira
+  um *shape error* (onde estava, qual regra fere, o conteúdo). Nada é movido. Os
+  erros acumulam em `shape_errors` no estado; o Reflector os recebe como candidatos
+  estruturais, com o conteúdo, e decide se o documento ficou sem algo; o Validator
+  recebe os mesmos erros e escreve o conserto que põe o conteúdo no lugar certo;
+  o Patcher aplica na rodada de correção que já existe. Cada erro é revisto uma
+  vez (o Reflector o passa adiante e o tira do estado). Decisão do usuário: o
+  conserto vem do laço de revisão existente, sem chamada nova;
+- **validade OpenAPI 3.0** (`utils/openapi_validity.py`): as mesmas três checagens
+  da camada 2 do `openapi_analysis` (`schema`, `local_ref`, `semantics`), com a
+  mesma biblioteca (`openapi-spec-validator` 0.9.0, dependência nova) e o mesmo
+  stub para `$ref` externo, sobre o documento como é publicado. Os problemas entram
+  como candidatos do Reflector. Paridade conferida: o YAML de 20/set 19:41 dá
+  exatamente os 18 problemas que o analysis mediu (11 `schema`, 7 `local_ref`); os
+  YAMLs oficiais da ProvMnS e da PerfMnS saem válidos e passam pelo shape check
+  intactos.
+
+Testes: `tests/unit/test_document_shape.py`, `tests/unit/test_openapi_validity.py`.
+Não medido numa execução real.
+**Origem:** `openapi_analysis` (avaliação do generator, camadas 1 e 2), 2026-10-06.
+**Execução:** `data/outputs/test_pipeline/provmns_20260920_194130.yaml` — a rodada
+de 20/set das **19:41**, posterior à de referência (`…184338`).
+
+Defeitos que constam como **resolvidos** aqui (P4 e "Bugs do modo de correção do
+Patcher") reaparecem nesta execução:
+
+- **o relatório do modelo sobre o próprio trabalho vazou para o YAML.** Em
+  `paths./{className}={id}.put.callbacks` há as chaves `applied` (lista de caminhos
+  que o modelo diz ter alterado: `components.Resource`,
+  `components.schemas.MoiChange`, `paths./{className}={id}.patch.requestBody.responses`…)
+  e `removed`; em `paths./{className}={id}.put` há `skipped`, com o texto: *"The
+  requested schema blocks are included under the path-item correction payload because
+  the patcher response schema does not permit a separate root components block in the
+  same correction object."* O filtro de `patcher.py` (~504-511,
+  `k not in ("applied", "skipped", "removed")`) não pega esses níveis;
+- **schemas fora de `components.schemas`.** O `skipped` acima explica: sem poder
+  devolver `components` na raiz da correção, o modelo pôs os schemas dentro do
+  fragmento da operação — há `components` em `put` e em `put.callbacks` (Resource,
+  Scope, MoiChange, NotifyMoiChanges, PatchOperation, ErrorResponsePatch), um **path
+  chamado `components`**, e `MoiChange` / `NotifyMoiAttributeValueChanges` direto em
+  `components` (fora de `schemas`);
+- **chaves que não são operação no path item:** `notifyMOIDeletion` e
+  `$request.body#/notificationTarget` em `paths./{className}={id}`; um callback com o
+  nome de uma expressão (`put.callbacks.'$request.body#/notificationTarget'`);
+- **`responses` dentro do `requestBody`** do PATCH.
+
+Medido pelo `openapi_analysis`: o documento **não é OpenAPI 3.0 válido** — 18
+problemas (11 de estrutura contra o JSON Schema oficial do OpenAPI 3.0 e 7 `$ref`
+internos quebrados: `MoiChange`, `AttributeValueChangeSet`, `ErrorResponsePatch` não
+existem em `components.schemas`). Contrato 38/169 (22,5%), contra 62/169 da rodada de
+28/ago. As duas rodadas anteriores avaliadas lá (`…232853` de 28/ago) são válidas.
+
+O que verificar primeiro: o caminho de **correção** do Patcher — onde os campos de
+relatório são filtrados (só no nível de cima?) e qual formato de resposta impede o
+modelo de devolver `components` na raiz. Relatório completo:
+`openapi_analysis/data/outputs/generator/ProvMnS/provmns_20260920_194130.txt`.
+
+#### Causa (leitura do código em 10/nov)
+
+A execução das 19:41 é anterior ao commit `98d0fdc` (20:15), mas o código atual
+**não fecha** nenhum dos caminhos vistos nela:
+
+- **o filtro olha só o primeiro nível.** `content_only` (`patcher.py:508-512`) tira
+  `applied`/`skipped`/`removed` das chaves diretas de `corrected.paths` e
+  `corrected.components`. Um `applied` em `paths./x.put.callbacks` passa;
+- **o merge aceita qualquer chave.** O `merge` da correção (`patcher.py:496-502`) e
+  o `_deep_merge` do Assembler (`assembler.py:55-80`) põem no documento o que vier:
+  um path chamado `components`, uma chave que não é operação no path item, um
+  schema direto em `components`. O RASTREIO de 19/set já anotava que "a guarda no
+  Assembler segue não implementada". O P4 foi fechado pelo prompt, não por código;
+- **a revisão não vê esses casos.** `_structural_checks` (`reflector.py:77`) não
+  confere a forma do documento. `_unreviewed_yaml` (`reflector.py:360-365`) só
+  recolhe, dentro de um path válido, as chaves que são método HTTP, e de
+  `components` só `schemas`. Então `notifyMOIDeletion` sob o path item, ou
+  `components.MoiChange`, só chegam à segunda passagem, pelo documento inteiro, e
+  nunca como candidato determinístico.
+
+O "não permite um bloco `components` na raiz", no `skipped`, não corresponde ao
+schema atual: `PatcherCorrectedDocument` tem `components` na raiz. Ou a resposta é
+de um estado intermediário daquela sessão, ou o modelo leu mal o schema. Os
+defeitos do YAML não dependem disso: com o código de hoje eles entram igual.
+
+**Conserto genérico (vale para qualquer MnS):** um saneador da forma do documento,
+aplicado em todo merge (Assembler e correção):
+- chave de `paths` começa com `/`;
+- um path item só aceita os métodos, `parameters`, `summary`, `description`,
+  `servers` e `$ref`;
+- `components` só aceita as chaves fixas da especificação;
+- os campos de relatório são removidos em qualquer profundidade.
+
+O que for recusado é registrado no log, nunca descartado em silêncio. Além disso, o
+`openapi-spec-validator` como checagem estrutural do documento final (já previsto
+no NODES.md), alimentando os candidatos do Reflector.
+
+### P29 — O Patcher não monta o `oneOf` que o banco passou a escrever (N.31 lá) — resolvido (11/dez)
+
+**Resolvido (11/dez).** Confirmado na execução de 25/nov: `Resource` com `oneOf` de dois
+membros, o `object` com `type`, `properties`, `required` e `additionalProperties`, e o
+`anyOf` aninhado; a análise de 11/dez não acusa erro no `Resource`. O texto abaixo é o
+histórico.
+
+**Estado:** consertado (24/nov), opção (ii), ainda não medido numa execução real.
+
+- **Prompt do Patcher** ("SCHEMA COMPOSITION"): cada membro pela forma da regra; as
+  propriedades, o `required` e o `additionalProperties` do raiz vão dentro do membro
+  `object`, nunca ao lado do `oneOf`/`anyOf` (com o motivo da norma); a regra `anyOf` do
+  raiz é o membro aninhado, escrito uma vez; o `Resource` como exemplo; com dois membros
+  `object`, escrever sem adivinhar.
+- **Checagem em código** (`utils/composition_check.py`), candidato COMPOSITION MISASSEMBLED
+  no Reflector: conteúdo do membro escrito ao lado do `oneOf`/`anyOf`, e a composição
+  aninhada escrita ao lado em vez de dentro. Não move nada; o laço de correção conserta. Só
+  `oneOf`/`anyOf`: no `allOf` as duas posições são legais (o Reflector já diz isso).
+- **Dois membros `object`:** não checado; registrado em
+  `x-ai-generation.ambiguous-compositions`.
+- Conferido: o `Resource` oficial passa com o banco de 18/nov; a montagem errada é acusada
+  (2 candidatos). `tests/unit/test_composition_check.py` (7 testes).
+
+**A norma decide a montagem (análise de 24/nov).** No `oneOf` a instância casa com uma e só
+uma alternativa, no `anyOf` com uma ou mais (OpenAPI 3.0.1, Schema Object; TS 29.501
+5.2.4.5), e palavras-chave no mesmo nível de um schema valem todas ao mesmo tempo. Testado
+com um validador JSON Schema (os `$ref` externos trocados por um schema local):
+
+| Instância | Oficial: propriedades no membro `object`, `anyOf` aninhado | Errada: propriedades no raiz, `anyOf` ao lado do `oneOf` |
 |---|---|---|
-| só `default` | julgado como qualquer regra | — |
-| só `4XX` + `5XX` | — | melhoria |
-| `4XX` + `5XX` + `default` | julgado como qualquer regra | extra, descartável (decisão do usuário) |
-| `default` + um só range | certo | o range: extra errado |
-| um só range, sem `default` | faltando | o range: errado |
+| recurso genérico `{id}` | válida | inválida (o `anyOf` do raiz exige um NRM) |
+| recurso de NRM | válida | inválida (exige `id` e casa com os dois membros do `oneOf`) |
 
-**Aqui: decidido em 24/nov (P27).** O generator escreve o item mais certo de cada caso,
-pela convenção do analysis, a não ser que a errata do generator (P28) diga outra coisa. O `eval/comparison.py` não aplica esse critério e não
-vai aplicar: ele vive no `openapi_analysis`, que é a medida oficial.
+A forma errada recusa todos os recursos; a única leitura das regras do banco é a oficial.
+A camada 1 do `openapi_analysis` dava as mesmas 8 regras para as duas montagens (endereça
+tudo pelo raiz); o usuário informou em 24/nov que o conserto lá já foi feito
+(`judge/group_parts.py` trata as chaves de um membro inline escritas no raiz).
 
-**Regras que o banco não produziu.** Media types do PATCH (§3.2), respostas 200 e
-204 do PATCH (§3.3), media types alternativos do GET 200 (§3.4), e as 15 ausentes
-do §3.19. Sem regra não há de onde tirar, e supri-las no generator seria embutir
-conhecimento de uma spec específica.
-*Atualização (10/nov):* o princípio vale igual, mas a lacuna mudou de lugar. Desde
-07/nov o rulesbank recebe esses fatos pela **errata** (entrada do usuário, `--aux`,
-"tudo o que a spec não dá"). O banco de 09/nov já traz os media types do PATCH, o
-200 e o 204 do PATCH e os três media types do GET 200. O generator continua sem
-supri-los: eles chegam como regra.
+**Decisão do usuário (24/nov): opção (ii).** O prompt do Patcher aprende a forma, e uma
+checagem em código confere a montagem e acusa ao Reflector, sem mover nada, como o shape
+check. Descartadas: (i) só o prompt (um erro do LLM passaria sem ninguém ver fora das
+execuções medidas) e (iii) o código montar sozinho (move conteúdo, contra o que foi
+decidido para o shape check).
 
-**O `anyOf` de NRMs em `Resource`** (§3.10). Lacuna declarada e não-extraível: a
-lista cresce a cada release e as specs de origem não são citadas pelo documento.
-Decisão registrada do lado do banco de não embutir lista; vale aqui igual.
-*Atualização (10/nov):* a errata passou a dar a composição (`oneOf [objeto, anyOf
-dos 19 NRMs]`), mas o banco de 09/nov ainda não a produz (N.31, R3). Quando
-produzir, chega como regra; o generator continua sem embutir lista.
-*Atualização (24/nov):* o banco de 18/nov produz (`oneOf` e `anyOf` com os 19 `$ref`). A
-lista chega como regra; o que falta aqui é montar a composição (P29).
+Em 18/nov o rulesbank convencionou como escrever uma composição (RASTREIO de lá,
+"`oneOf`/`anyOf` como regra"; é a forma em que o `openapi_analysis` extrai):
 
----
+- `oneOf`/`anyOf` é **uma** regra no schema raiz, com a lista dos membros em ordem: tipo
+  nomeado → `$ref: '<ref>'`; primitivo → o tipo; objeto inline → `object`; composição
+  aninhada → `<palavra-chave>: [<membros>]`;
+- uma composição aninhada é também uma regra própria no raiz;
+- as propriedades, o `required` e o `additionalProperties` de um membro objeto inline são
+  regras do raiz.
 
-## Resolvidos
+O banco de 18/nov traz o `Resource` assim: `oneOf = [object, anyOf: [<19 $ref>]]`,
+`anyOf = [<19 $ref>]`, as 4 propriedades, `required [id]` e `additionalProperties`. O
+Patcher (`patcher_prompts.py`, "SCHEMA COMPOSITION") só sabe pôr as propriedades próprias
+no 2º membro de um `allOf`. Não monta o membro `object` de um `oneOf` com as propriedades
+do raiz, e tende a escrever a regra `anyOf` como palavra-chave solta ao lado do `oneOf`, em
+vez de membro aninhado. Sem isso, o `Resource` sai errado na medição, mesmo com o banco
+certo.
+
+**Limite do banco, não do generator:** com dois membros inline (FaultMnS
+`ThresholdLevelInd`: `up` num, `down` no outro), as regras endereçadas pelo raiz não dizem
+de qual membro é cada propriedade. Aí o generator não tem como remontar; registrar e não
+adivinhar.
 
 ### P6 — O laço de correção não convergia (2026-09-20)
 
