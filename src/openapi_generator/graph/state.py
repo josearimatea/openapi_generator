@@ -48,6 +48,9 @@ class OpenAPIGenState(TypedDict, total=False):
     # specification being generated, which hold its finished OpenAPI documents
     # (rag.retriever.target_annex_exclusion; PROBLEMS P24).
     rag_exclude: List[Dict[str, Any]]
+    # Known errors of the rules bank for this specification, from the project's
+    # document (utils.known_errors; PROBLEMS P40). [] when it has none.
+    known_errors: List[Dict[str, Any]]
 
     # ── Planner output ────────────────────────────────────────
     # The pieces to write, ordered: schemas, security schemes, operations, the

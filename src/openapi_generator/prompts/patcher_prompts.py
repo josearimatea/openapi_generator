@@ -11,12 +11,13 @@ Inputs interpolated into the build prompt:
     piece_summary      — the piece: its kind, name or path and method, address.
     applicable_rules   — the rules of this piece and only those, tagged
                          VALIDATED or DISPUTED by the Patcher's gate
-                         (nodes.patcher._rule_verdict); rules the gate dropped
-                         never appear here.
+                         (nodes.patcher._rule_verdict); none is dropped (P39).
     baseline           — what the document (or the legacy) already holds at the
                          address, to update; "(none)" when building from scratch.
     source_clauses     — the clauses of the specification the rules were read
                          from, by the number in their `section_title`.
+    cited_specs        — passages of the specifications those clauses cite,
+                         from the shared corpus (rag.cited_specs, P31).
     schema_names       — the schemas this document defines, by name only.
     path_parameters    — for an operation: the parameters its path declares for
                          every method, written by another call.
@@ -29,6 +30,8 @@ Inputs interpolated into the build prompt:
 """
 
 from langchain_core.prompts import ChatPromptTemplate
+
+from openapi_generator.prompts.precedence import PRECEDENCE
 
 _SYSTEM = """\
 You are an expert in 3GPP technical specifications and OpenAPI 3.0 design.
@@ -46,7 +49,8 @@ GROUNDING:
     by the baseline when there is one. Do not invent fields.
   - The source clauses are the specification text those rules were read from.
     Use them to understand a rule and to word a description, NEVER as a source
-    of constructs no rule implies.
+    of constructs no rule implies. The same holds for the passages of the
+    specifications those clauses cite.
   - With a baseline, keep every detail of it that no rule contradicts, and
     apply what the rules add or change.
 
@@ -54,12 +58,19 @@ RULE STATUS — each rule carries a `status` line:
   - VALIDATED — the rules bank validated it. Treat it as authoritative.
   - DISPUTED  — the bank's validator objected but the rule was kept for you
                 to arbitrate. It also carries `objection` (why the validator
-                rejected it) and `defence` (why the extractor believed it).
-                Decide using the source clauses: apply the rule only if the
-                defence holds up. When you leave a DISPUTED rule out, simply
-                omit it — never emit a placeholder or a commented-out stub.
+                rejected it), `defence` (why the extractor believed it) and,
+                when the bank gave one, its reviewer's score — evidence, not a
+                verdict. Decide using the source clauses: apply the rule only
+                if the defence holds up. When you leave a DISPUTED rule out,
+                simply omit it — never emit a placeholder or a commented-out
+                stub. Either way, say what you decided in `disputed`, one line
+                per DISPUTED rule.
 
 REFERENCES TO SCHEMAS:
+  - A rule's `references` line names the schema its construct points at, as
+    the $ref target to write: a request body or response whose value is only
+    a media type has its `schema` given there — `schema: {{ $ref: '<target>' }}`,
+    never an empty schema.
   - A local `$ref: '#/components/schemas/<Name>'` is written as the rule gives
     it, whether or not <Name> is among the schemas this document defines. You
     never define a schema other than your own piece: a type no rule defines is
@@ -214,10 +225,15 @@ Object per rule, and nothing else — the operations are other pieces.
 YOUR PIECE IS ONE CALLBACK, `paths.<path>.<method>.callbacks.<name>`, of the
 operation that registers it. Return its Callback Object as `content`: keyed by
 the runtime expression the rules give, each holding the Path Item with the
-operation the producer calls back (its requestBody and responses) — for
-example
+operation the producer calls back (its requestBody and responses), and never
+{ "<name>": { ... } }: the name is the address, not the content.
+
+The key is the rule's expression in the OpenAPI grammar for runtime
+expressions, which starts it with `$` inside the braces (see the `callback`
+rule type). For a rule whose value is `{request.body#/notificationRecipientAddress}`
+and whose delivery method is post, `content` is
     { "{$request.body#/notificationRecipientAddress}": { "post": { ... } } }
-and never { "<name>": { ... } }: the name is the address, not the content.
+— the `$` added, nothing else of the expression changed.
 """,
 }
 
@@ -234,6 +250,10 @@ BASELINE — what the document already holds at this address, to update
 
 SOURCE CLAUSES — the specification text these rules were read from:
 {source_clauses}
+
+CITED SPECIFICATIONS — passages of the specifications the source clauses cite,
+each under its own heading (context, below the rules):
+{cited_specs}
 
 SCHEMAS THIS DOCUMENT DEFINES (names only, for `$ref`):
 {schema_names}
@@ -253,7 +273,7 @@ applicable rule.
 """
 
 patcher_prompt = ChatPromptTemplate.from_messages([
-    ("system", _SYSTEM),
+    ("system", _SYSTEM + "\n" + PRECEDENCE),
     ("human", _USER),
 ])
 
@@ -319,7 +339,11 @@ change by accident.
     exist. To add something deeper, set the deepest place that exists with
     the new content inside the value. The same for a key whose name itself
     holds a dot (a callback's runtime expression): copy such a key exactly as
-    the document writes it, braces included.
+    the document writes it, braces included, without the quotes YAML puts
+    around it.
+  - Quoting, key order and indentation are how the YAML is written out, not
+    part of the document: no edit can change them, so a fix asking only for
+    one of them is recorded in `skipped`.
 
 Each fix arrives with an action and a place:
   change — the place exists and is wrong: `set` it to what the instruction says.
@@ -370,7 +394,7 @@ NOW TURN THE FIXES INTO EDITS.
 """
 
 patcher_correction_prompt = ChatPromptTemplate.from_messages([
-    ("system", _CORRECTION_SYSTEM),
+    ("system", _CORRECTION_SYSTEM + "\n" + PRECEDENCE),
     ("human", _CORRECTION_USER),
 ])
 
@@ -426,6 +450,10 @@ PATHS ALREADY IN THIS DOCUMENT:
 RESOURCE URI CLAUSES FOUND IN THE SPECIFICATION:
 {uri_clauses}
 
+CITED SPECIFICATIONS — passages of the specifications those clauses cite,
+each under its own heading:
+{cited_specs}
+
 3GPP CONTEXT (retrieved passages; may be empty):
 {rag_context}
 
@@ -433,6 +461,6 @@ Produce the PatcherServerDecision now.
 """
 
 patcher_servers_prompt = ChatPromptTemplate.from_messages([
-    ("system", _SERVERS_SYSTEM),
+    ("system", _SERVERS_SYSTEM + "\n" + PRECEDENCE),
     ("human", _SERVERS_USER),
 ])

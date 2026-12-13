@@ -36,6 +36,8 @@ And into the second only:
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from openapi_generator.prompts.precedence import PRECEDENCE
+
 _SHARED_STANCE = """\
 You are an expert in 3GPP technical specifications and OpenAPI 3.0 design.
 
@@ -60,6 +62,8 @@ was built from. In particular, these are NOT problems:
   - a `$ref` pointing into another specification file, which cannot be resolved
     from here and is not meant to be;
   - a schema nothing references, which a specification may declare on purpose;
+  - a request body's `required` field, written or not: code sets it, and
+    OpenAPI makes it optional;
   - anything you would merely word differently;
   - a construct placed somewhere the specification allows, even if you would
     have put it elsewhere. `required` inside an `allOf` member and `required`
@@ -99,9 +103,11 @@ WHERE EACH BLOCK COMES FROM, and what it can settle:
     is the authority on its own subject; where a rule is silent, nothing was
     required.
 
-  3GPP CONTEXT — passages retrieved from THIS specification only, the one the
-    document is being generated from. It grounds meaning: whether a value
-    matches what the specification describes.
+  3GPP CONTEXT — passages of THIS specification, the one the document is
+    being generated from, and, under a heading naming them, of the
+    specifications its clauses cite. It grounds meaning: whether a value
+    matches what the specification describes. It is below the rules: a
+    passage that disagrees with a rule is not a problem of the document.
 
   OPENAPI 3.0 REFERENCE — the OpenAPI specification's own text, retrieved for
     the constructs this document uses. It decides what "violates the OpenAPI
@@ -256,8 +262,9 @@ STRUCTURAL REPORT — checks in code over this document, already run. Candidates
 to weigh, not verdicts:
 {structural_report}
 
-3GPP CONTEXT — retrieved from THIS specification only, never from any other
-document it references. A sample, not the whole of it; may be empty:
+3GPP CONTEXT — the clauses of THIS specification the part was written from,
+and passages of the specifications they cite, each under a heading naming it.
+A sample, not the whole of it; may be empty:
 {rag_context}
 
 OPENAPI 3.0 REFERENCE — the OpenAPI specification's own text, retrieved for the
@@ -314,11 +321,11 @@ ReflectorReview now.
 """
 
 reflector_parts_prompt = ChatPromptTemplate.from_messages([
-    ("system", _PARTS_SYSTEM),
+    ("system", _PARTS_SYSTEM + "\n" + PRECEDENCE),
     ("human", _PARTS_USER),
 ])
 
 reflector_document_prompt = ChatPromptTemplate.from_messages([
-    ("system", _DOCUMENT_SYSTEM),
+    ("system", _DOCUMENT_SYSTEM + "\n" + PRECEDENCE),
     ("human", _DOCUMENT_USER),
 ])

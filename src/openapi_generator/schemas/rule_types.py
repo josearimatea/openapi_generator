@@ -55,9 +55,10 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
             "The payload the consumer sends. Such a rule names `content` as its "
             "field and the media type as its value, so emit `content` keyed by "
             "that media type (application/json unless the rule says otherwise), "
-            "whose `schema` is a $ref to the named type — never an inline copy "
-            "of a schema defined elsewhere. Mark it `required: true` unless a "
-            "rule says the body is optional."
+            "whose `schema` is a $ref to the type the rule names — in its "
+            "`references` when its value is only the media type — never an "
+            "inline copy of a schema defined elsewhere. Mark it `required: true` "
+            "unless a rule says the body is optional."
         ),
     ),
     "response": RuleTypeSpec(
@@ -145,8 +146,13 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
         guidance=(
             "An out-of-band notification the producer sends back to the "
             "consumer. It belongs INSIDE the operation that registers it, keyed "
-            "by notification name under `callbacks`, with a runtime expression "
-            "such as '{$request.body#/notificationRecipientAddress}' as the URL. "
+            "by notification name under `callbacks`. Its URL is the runtime "
+            "expression the rule's value gives, written in the OpenAPI grammar "
+            "for runtime expressions, which starts each one with `$` "
+            "(`$request.`, `$response.`, `$url`, `$method`, `$statusCode`) and "
+            "embeds it in braces: a rule giving '{request.body#/address}' is "
+            "written '{$request.body#/address}'. Add the `$` when the rule omits "
+            "it, and change nothing else of the expression. "
             "It is never a path of its own: emitting one as a top-level path "
             "yields a URL full of dots and braces that no server can route."
         ),

@@ -302,6 +302,12 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             f"+{len((frag_components.get('schemas') or {}))} schema(s)"
         )
 
+    # Every piece in: the bank's known errors are corrected before the review
+    # reads the document (P40).
+    if current_idx + 1 >= len(plan) and state.get("known_errors"):
+        from openapi_generator.utils.known_errors import apply_known_errors, record
+        record(final_openapi, apply_known_errors(final_openapi, state["known_errors"]))
+
     # ── 3. Track accepted fragment ────────────────────────────────
     validated = dict(state.get("validated_fragments_by_op") or {})
     validated[op_key] = {

@@ -1,0 +1,115 @@
+"""Known errors of the rules bank, corrected from the project's document (P40)."""
+
+import pytest
+
+from openapi_generator.graph.openapi_gen_graph import finish_node
+from openapi_generator.nodes import assembler, validator
+from openapi_generator.schemas.operation import ValidatorFix, ValidatorVerdict
+from openapi_generator.utils import known_errors as known
+from tests.unit._fakes import FakeLLM
+
+@pytest.fixture(autouse=True)
+def no_rag(monkeypatch):
+    from openapi_generator.nodes import reflector
+    monkeypatch.setattr(reflector, "document_rag_context", lambda *a, **k: ("", ""))
+
+
+ENTRY = {"id": "patchitem-required-value", "where": "components.schemas.PatchItem.required",
+         "action": "remove_value", "value": "value", "evidence": {"decided_by": "x"}}
+
+
+def _doc(required):
+    return {"paths": {}, "components": {"schemas": {
+        "PatchItem": {"type": "object", "properties": {"op": {}, "path": {}, "value": {}},
+                      "required": required}}}}
+
+
+def test_the_project_document_of_28532_holds_the_two_entries():
+    entries = known.load_known_errors("28532")
+    assert [e["where"] for e in entries] == ["components.schemas.MoiChange.required",
+                                             "components.schemas.PatchItem.required"]
+    assert all(e["action"] == "remove_value" and e["value"] == "value" for e in entries)
+    assert all(e["evidence"]["decided_by"] and e["evidence"]["normative"] for e in entries)
+
+
+def test_a_specification_without_a_document_has_no_entries(tmp_path):
+    assert known.load_known_errors("99999", str(tmp_path)) == []
+    assert known.load_known_errors("") == []
+
+
+def test_an_entry_without_evidence_is_left_out(tmp_path):
+    (tmp_path / "ts_12345.yaml").write_text(
+        'spec_number: "12345"\nentries:\n  - {id: a, where: x.y, action: remove}\n', encoding="utf-8")
+    assert known.load_known_errors("12345", str(tmp_path)) == []
+
+
+def test_the_entry_is_applied_and_recorded():
+    doc = _doc(["op", "path", "value"])
+    report = known.apply_known_errors(doc, [ENTRY])
+    assert doc["components"]["schemas"]["PatchItem"]["required"] == ["op", "path"]
+    assert report == [{"id": ENTRY["id"], "where": ENTRY["where"], "result": "applied"}]
+    known.record(doc, report)
+    # A later pass finds it done; the record still says it was applied.
+    known.record(doc, known.apply_known_errors(doc, [ENTRY]))
+    assert doc["x-ai-generation"]["known-errors"] == report
+    assert known.not_followed(doc, [ENTRY]) == []
+
+
+def test_a_list_left_empty_goes_away():
+    doc = _doc(["value"])
+    known.apply_known_errors(doc, [ENTRY])
+    assert "required" not in doc["components"]["schemas"]["PatchItem"]
+    assert known.not_followed(doc, [ENTRY]) == []
+
+
+def test_an_entry_whose_place_does_not_exist_is_recorded_not_applied():
+    doc = {"paths": {}, "components": {"schemas": {}}}
+    report = known.apply_known_errors(doc, [ENTRY])
+    assert report[0]["result"] == "place not found"
+    assert doc == {"paths": {}, "components": {"schemas": {}}}
+    assert known.not_followed(doc, [ENTRY]) == [ENTRY["id"]]
+
+
+def test_without_entries_nothing_changes():
+    doc = _doc(["op", "path", "value"])
+    assert known.apply_known_errors(doc, []) == []
+    assert doc == _doc(["op", "path", "value"])
+
+
+@pytest.mark.parametrize("where, hit", [
+    ("components.schemas.PatchItem.required", True),
+    ("components.schemas.PatchItem.required[2]", True),
+    ("components.schemas.'PatchItem'.required", True),
+    ("components.schemas.PatchItem.properties.value", False),
+    ("components.schemas.PatchItemX.required", False),
+])
+def test_the_place_an_entry_corrects(where, hit):
+    assert (known.corrects([ENTRY], where) == ENTRY["id"]) is hit
+
+
+def test_the_assembler_applies_the_entries_after_the_last_piece():
+    plan = [{"kind": "schema", "name": "PatchItem", "action": "create"}]
+    fragment = {"components": _doc(["op", "path", "value"])["components"]}
+    out = assembler.assembler_node({"operations_plan": plan, "current_op_idx": 0,
+                                    "current_fragment": fragment, "final_openapi": {},
+                                    "known_errors": [ENTRY]})
+    assert out["final_openapi"]["components"]["schemas"]["PatchItem"]["required"] == ["op", "path"]
+    assert out["final_openapi"]["x-ai-generation"]["known-errors"][0]["result"] == "applied"
+
+
+def test_the_validator_does_not_ask_a_corrected_place_back():
+    verdict = ValidatorVerdict(fixes=[
+        ValidatorFix(action="add", where="components.schemas.PatchItem.required",
+                     instruction="Add value back, rule 92 says so"),
+        ValidatorFix(action="change", where="paths./x.get.responses.200", instruction="Fix it"),
+    ])
+    out = validator.validator_node(
+        {"final_openapi": _doc(["op", "path"]), "known_errors": [ENTRY],
+         "fragment_reflection": {"problems": [{"where": "x", "problem": "y"}]}},
+        llm=FakeLLM(verdict))
+    assert [e["ref"] for e in out["validation_errors"]] == ["paths./x.get.responses.200"]
+
+
+def test_the_finish_node_checks_the_document_follows_every_entry(caplog):
+    finish_node({"final_openapi": _doc(["op", "path", "value"]), "known_errors": [ENTRY]})
+    assert "does not follow known error(s)" in caplog.text

@@ -11,8 +11,9 @@ security scheme, an operation, the parameters a path shares, or a callback
 
   Otherwise:
     1. The piece's rules, and only those, from target.source_rule_ids, gated
-       through _rule_verdict: rules the bank's Validator rejected are dropped
-       or marked DISPUTED depending on what the Reflector thought of them.
+       through _rule_verdict: rules the bank's Validator rejected are marked
+       DISPUTED, with the objection and the bank's score, and the model
+       decides; none is dropped (P39).
     2. The baseline: what the document (seeded from the legacy) already holds
        at the piece's address, when it holds anything.
     3. The context of the piece: the specification clauses its rules were read
@@ -63,14 +64,15 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 from openapi_generator.config import get_logger
-from openapi_generator.config.settings import RULE_RESCUE_CONFIDENCE
 from openapi_generator.prompts.patcher_prompts import patcher_prompt, piece_task
+from openapi_generator.rag.cited_specs import cited_context
 from openapi_generator.schemas.operation import PatcherPiece
 from openapi_generator.schemas.rule_types import format_for_prompt
 from openapi_generator.utils.bank_gaps import declared_incomplete_refs
 from openapi_generator.utils.document_shape import check_components_shape, check_paths_shape
 from openapi_generator.utils.parsers import normative_only
 from openapi_generator.utils.pieces import existing_content, piece_address, piece_label, place
+from openapi_generator.utils.request_body import body_declared_optional, complete_body_required
 from openapi_generator.utils.structured import invoke_structured
 
 logger = get_logger(__name__)
@@ -85,6 +87,8 @@ PIECE_ATTEMPTS = 2
 # How much of the specification one call reads: each source clause, and all.
 CLAUSE_CHARS = 12000
 CLAUSES_CHARS = 30000
+# How much of the specifications the source clauses cite one call reads (P31).
+CITED_CHARS = 8000
 # OpenAPI reference sections per piece. The default (10) was 16 to 20 thousand
 # characters per call, most of it about other constructs (P31).
 REFERENCE_CHUNKS = 4
@@ -109,40 +113,62 @@ def _empty_fragment(target_op: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _rule_score(rule: Dict[str, Any]) -> Optional[float]:
+    """The score the bank's reviewer gave the rule, or None when it gave none.
+
+    The bank writes it as `reflector_score`; `reflection_confidence` is the
+    name older banks used, read when it is there. Reading only the old name
+    left every rule of the bank of 18/Nov unscored (P39).
+    """
+    for field in ("reflector_score", "reflection_confidence"):
+        value = rule.get(field)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    return None
+
+
 def _rule_verdict(rule: Dict[str, Any]) -> Tuple[str, str]:
-    """Decide how one rules_bank rule may be used, returning (verdict, objection).
+    """Decide how one rules_bank rule is shown, returning (verdict, objection).
 
-    A rule the bank's Validator approved is authoritative — nothing to decide.
+    A rule the bank's Validator approved is authoritative — 'ok', whatever its
+    score: the score does not track correctness (a wrong rule scored 1.0, a
+    right one 0.0, P39), so marking approved rules as doubtful would invite the
+    model to take right ones out.
+
     A rule it rejected was force-included by the bank's Builder at MAX_ITERATIONS,
-    so the content is still there; the Reflector's own assessment breaks the tie:
-
-      - the Reflector already wanted it gone (discard_suggestion), or flagged it
-        while scoring it below RULE_RESCUE_CONFIDENCE          → 'drop'
-      - the Reflector stands behind it (not flagged, or confident) → 'review'
-
-    'drop' never reaches the prompt. 'review' does, annotated with the Validator's
-    objection and the Reflector's reasoning, so the LLM arbitrates on the same
-    evidence rather than treating a disputed rule as fact.
+    and always goes to 'review': it reaches the prompt with the Validator's
+    objection, the reviewer's score and reasoning, and the model decides whether
+    to apply it. No rule is dropped before anyone reads it (P39, decided 13/Dec);
+    the score and the bank's own suggestion to discard are evidence for that
+    decision, not a decision.
 
     The bank does not persist `error_type` on a force-included rule — its Builder
     folds it into `validation_notes` as "Force-included at max attempts.
-    Failed: <instruction>". `reflection_confidence` may be null (newer extractor
-    models leave it unset); absence means "not scored", not zero, so it never on
-    its own condemns a rule.
+    Failed: <instruction>".
     """
     if rule.get("validation_passed", True):
         return "ok", ""
 
     notes = (rule.get("validation_notes") or "").strip()
     objection = notes.split("Failed:", 1)[1].strip() if "Failed:" in notes else notes
-    confidence = rule.get("reflection_confidence")
-    scored_low = (
-        isinstance(confidence, (int, float)) and confidence < RULE_RESCUE_CONFIDENCE
-    )
-
-    if rule.get("discard_suggestion") or (rule.get("reflection_flagged") and scored_low):
-        return "drop", objection
     return "review", objection
+
+
+def _references_line(mapping: Dict[str, Any]) -> str:
+    """The schemas a rule names in `openapi_mapping.references`, as $ref targets.
+
+    A rule may give its target only there: the request bodies of the bank of
+    18/Nov carry the media type as their value and the schema only as a
+    reference, and without it the model wrote `application/json: {}` (P34).
+    """
+    targets = []
+    for ref in mapping.get("references") or []:
+        if not isinstance(ref, dict) or not ref.get("schema_name"):
+            continue
+        target = f"{ref.get('file') or ''}#/components/schemas/{ref['schema_name']}"
+        if target not in targets:
+            targets.append(target)
+    return ", ".join(f"'{t}'" for t in targets)
 
 
 def _build_rules_block(
@@ -160,7 +186,7 @@ def _build_rules_block(
     Returns (block, buckets); buckets maps verdict → rule indices so the caller
     can log what was used and what was withheld.
     """
-    buckets: Dict[str, List[int]] = {"ok": [], "review": [], "drop": []}
+    buckets: Dict[str, List[int]] = {"ok": [], "review": []}
     if not indices:
         return "(no rules attached to this operation)", buckets
 
@@ -172,22 +198,20 @@ def _build_rules_block(
         r = rules[i]
         verdict, objection = _rule_verdict(r)
         buckets[verdict].append(i)
-        if verdict == "drop":
-            continue
 
         mapping = r.get("openapi_mapping") or {}
-        confidence = r.get("reflection_confidence")
         entry = [
             f"- [{i}] type={r.get('rule_type', '?')} "
             f"source={r.get('source_name', '?')!r}",
-            f"      status     : {'VALIDATED' if verdict == 'ok' else 'DISPUTED'}"
-            + (f" (reflector confidence={confidence:.2f})"
-               if isinstance(confidence, (int, float)) else ""),
+            f"      status     : {'VALIDATED' if verdict == 'ok' else 'DISPUTED'}",
             f"      text       : {r.get('rule_text', '?')}",
             f"      maps to    : object={mapping.get('openapi_object', '?')} "
             f"field={mapping.get('openapi_field', '?')} "
             f"value={mapping.get('openapi_value', '?')!r}",
         ]
+        references = _references_line(mapping)
+        if references:
+            entry.append(f"      references : {references}")
         gap = (gaps or {}).get(i)
         if gap:
             undefined = ", ".join(gap["types"]) or "its target"
@@ -198,9 +222,14 @@ def _build_rules_block(
             )
         if verdict == "review":
             reasoning = " ".join((r.get("reflection_reasoning") or "").split())
-            entry.append(f"      objection  : {objection}")
+            score = _rule_score(r)
+            entry.append(f"      objection  : {objection or '(the bank recorded none)'}")
             if reasoning:
                 entry.append(f"      defence    : {reasoning[:600]}")
+            if score is not None:
+                entry.append(f"      bank score : {score:.2f} (the bank reviewer's; not a verdict)")
+            if r.get("discard_suggestion"):
+                entry.append("      bank note  : the bank's reviewer suggested discarding it")
             entry.append(
                 "      -> Weigh the objection against the defence and the spec "
                 "context. Apply this rule only if it holds up; otherwise omit it."
@@ -257,6 +286,42 @@ _INDEX = re.compile(r"\[(\d+)\]")
 _INDEXED_KEY = re.compile(r"(.+?)((?:\[\d+\])+)")
 
 
+def _unquoted(step: str) -> str:
+    """A step of a place without the quotes YAML writes around some keys."""
+    step = step.strip()
+    if len(step) >= 2 and step[0] == step[-1] and step[0] in "'\"":
+        return step[1:-1]
+    return step
+
+
+def _bare(step: str) -> str:
+    """A key as it is spelled once its quotes and its outer braces are gone."""
+    step = _unquoted(step)
+    if len(step) >= 2 and step[0] == "{" and step[-1] == "}" and _balanced(step[1:-1]):
+        return step[1:-1]
+    return step
+
+
+def _key_in(node: Dict[str, Any], step: str) -> Optional[Any]:
+    """The key of `node` a step names, or None.
+
+    The step is taken as written first. Failing that, the Validator may have
+    written the key as the YAML shows it, or without the braces it has: in the
+    run of 25/Nov a callback's expression came as `'{$request.body#/…}'` (the
+    quotes YAML puts around a key starting with `{`) and as `$request.body#/…`,
+    and every fix at those places was lost (P36). The key is then matched
+    without quotes and outer braces, and only when exactly one key matches.
+    """
+    if step in node:
+        return step
+    unquoted = _unquoted(step)
+    if unquoted in node:
+        return unquoted
+    bare = _bare(step)
+    matches = [key for key in node if isinstance(key, str) and _bare(key) == bare]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Any, Any]]:
     """The (parent, key) a dotted path names in the document, or None.
 
@@ -270,6 +335,9 @@ def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Any, Any]]:
     A list item is named by its index after the key — `oneOf[0].required` —
     and then the parent is the list and the key the index. Without it no place
     inside a composition member could be named (PROBLEMS P30, D).
+
+    A step written with quotes, or without the braces of the key it names, is
+    matched to that key (_key_in, P36).
     """
     if not segments:
         return None
@@ -283,12 +351,13 @@ def _locate(node: Any, segments: List[str]) -> Optional[Tuple[Any, Any]]:
         return None
     for end in range(len(segments), 0, -1):
         joined = ".".join(segments[:end])
-        candidates = [(joined, [])]
+        candidates = [(_key_in(node, joined), [])]
         indexed = _INDEXED_KEY.fullmatch(joined)
-        if indexed and joined not in node:
-            candidates.append((indexed.group(1), _INDEX.findall(indexed.group(2))))
+        if indexed and candidates[0][0] is None:
+            candidates.append((_key_in(node, indexed.group(1)),
+                               _INDEX.findall(indexed.group(2))))
         for key, indices in candidates:
-            if key not in node:
+            if key is None:
                 continue
             rest = [f"[{i}]" for i in indices] + segments[end:]
             if not rest:
@@ -351,6 +420,7 @@ def _decide_servers(
     spec_text: str,
     document_paths: List[str],
     spec_collection: str = "",
+    target_number: str = "",
 ) -> List[Dict[str, Any]]:
     """Work out the document's `servers`, reading the specification.
 
@@ -365,7 +435,11 @@ def _decide_servers(
     """
     from openapi_generator.prompts.patcher_prompts import patcher_servers_prompt
     from openapi_generator.schemas.operation import PatcherServerDecision
-    from openapi_generator.utils.servers import placeholder_servers, uri_clauses
+    from openapi_generator.utils.servers import (
+        explain_empty_defaults,
+        placeholder_servers,
+        uri_clauses,
+    )
 
     rag_context = ""
     if retriever is not None and document_paths:
@@ -377,13 +451,20 @@ def _decide_servers(
         except Exception as e:
             logger.warning(f"Patcher → servers RAG failed: {e}")
 
+    clauses = uri_clauses(spec_text, document_paths, spec_collection)
+    # The URI variables are defined by reference ("See clause 4.4.2 of TS
+    # 32.158"): the cited text comes along (P31).
+    cited, cited_numbers = cited_context(clauses, target_number, CITED_CHARS)
+    if cited_numbers:
+        logger.info(f"Patcher → servers: read the cited TS {', '.join(cited_numbers)}")
     try:
         chain = patcher_servers_prompt | llm.with_structured_output(
             PatcherServerDecision, method="function_calling"
         )
         decision: PatcherServerDecision = invoke_structured(chain, {
             "document_paths": ", ".join(document_paths) or "(none yet)",
-            "uri_clauses": uri_clauses(spec_text, document_paths, spec_collection),
+            "uri_clauses": clauses,
+            "cited_specs": cited or "(no other specification cited)",
             "rag_context": rag_context or "(no 3GPP RAG context)",
         }, "servers pass")
     except Exception as e:
@@ -413,11 +494,25 @@ def _decide_servers(
             }
             for v in decision.variables
         }
+        # The empty default stays; the description says why (P38).
+        noted = explain_empty_defaults(server["variables"])
+        if noted:
+            logger.info(f"Patcher → servers: no value in the specification for {', '.join(noted)}")
     logger.info(f"Patcher → servers: {decision.url}")
     return [server]
 
 
 # ── The context of one piece ─────────────────────────────────────────────
+
+def _target_number(state: dict) -> str:
+    """The spec_number of the specification being generated ("28532"), or ""."""
+    from openapi_generator.rag.retriever import target_annex_exclusion
+
+    for group in state.get("rag_exclude") or target_annex_exclusion(state.get("spec_doc_path") or ""):
+        if group.get("spec_number"):
+            return str(group["spec_number"])
+    return ""
+
 
 _CLAUSE_NUMBER = re.compile(r"^\s*(\d+(?:\.[0-9A-Za-z]+)*)(?=\s|$)")
 
@@ -570,7 +665,7 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
     applicable_rules, buckets = _build_rules_block(rules, ids, declared_incomplete_refs(rules_bank))
     logger.info(
         f"Patcher → rules for {label}: {len(buckets['ok'])} validated, "
-        f"{len(buckets['review'])} disputed (kept for review), {len(buckets['drop'])} dropped"
+        f"{len(buckets['review'])} disputed (for the model to decide)"
     )
 
     baseline = existing_content(state.get("final_openapi"), target)
@@ -593,8 +688,12 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
             rag_context = "\n\n---\n\n".join(chunks or [])
         except Exception as e:
             logger.warning(f"Patcher → 3GPP RAG call failed: {e}")
+    # What the source clauses cite, from the cited specification itself (P31).
+    cited, cited_numbers = (cited_context(clauses, _target_number(state), CITED_CHARS)
+                            if clauses else ("", []))
     logger.info(
         f"Patcher → context for {label}: clauses {', '.join(clause_ids) or '(none)'}"
+        + (f"; cited TS {', '.join(cited_numbers)}" if cited_numbers else "")
         + ("" if clauses else f"; similarity search {'found passages' if rag_context else 'found nothing'}")
     )
 
@@ -619,6 +718,7 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
         "applicable_rules": applicable_rules,
         "baseline": _as_yaml(baseline) if baseline is not None else "(none)",
         "source_clauses": clauses or "(no source clause found)",
+        "cited_specs": cited or "(no other specification cited)",
         "schema_names": _schema_names(state, target.get("name", "") if kind == "schema" else ""),
         "path_parameters": (_path_parameters(plan, rules, target.get("path", ""))
                             if kind == "operation" else "(not an operation)"),
@@ -641,6 +741,14 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
         fragment, aside = place(target, answer.content)
         problems = _piece_problems(target, fragment, aside)
         if not problems:
+            # What the model decided about each rule the bank rejected (P39).
+            for line in answer.disputed:
+                logger.info(f"Patcher → disputed rule, {label}: {line}")
+            if buckets["review"] and not answer.disputed:
+                logger.warning(
+                    f"Patcher → {label}: rules {buckets['review']} were disputed and "
+                    "the model said nothing about them"
+                )
             break
         for p in problems:
             logger.warning(f"Patcher → {label}, attempt {attempt}: {p['where']}: {p['problem']}")
@@ -648,6 +756,11 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
 
     if not fragment:
         return {"current_fragment": _empty_fragment(target), "op_iteration_count": iteration + 1}
+
+    # The guide's convention for request bodies, applied by code (P35).
+    if kind in ("operation", "callback") and not body_declared_optional(rules, ids):
+        for where in complete_body_required(fragment.get("paths") or {}, "paths"):
+            logger.info(f"Patcher → {label}: required: true written at {where}")
 
     logger.info(f"Patcher → wrote {label} at {piece_address(target)}")
     out: Dict[str, Any] = {
@@ -667,7 +780,7 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
                    if p.get("kind") == "operation" and p.get("path") == target.get("path")])
         for key in owners:
             kept = dict(context.get(key) or {})
-            text = clauses or rag_context
+            text = "\n\n---\n\n".join(t for t in (clauses or rag_context, cited) if t)
             if text and text not in (kept.get("rag_context") or ""):
                 kept["rag_context"] = "\n\n---\n\n".join(
                     t for t in (kept.get("rag_context"), text) if t)
@@ -698,7 +811,7 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
         updated = copy.deepcopy(final_openapi)
         updated["servers"] = _decide_servers(
             llm, excluding(retriever, state.get("rag_exclude")), spec_text,
-            document_paths, state.get("spec_collection", ""),
+            document_paths, state.get("spec_collection", ""), _target_number(state),
         )
         out["final_openapi"] = updated
     return out
@@ -741,7 +854,8 @@ def _set_at(document: Dict[str, Any], where: str, value: Any) -> bool:
         rest = segments[cut:]
         if len(rest) != 1 or not _balanced(rest[0]):
             return False
-        last = rest[0]
+        # A new key is written as a key, not as YAML shows it: `'4XX'` is `4XX`.
+        last = _unquoted(rest[0])
         indexed = re.fullmatch(r"(.*?)((?:\[\d+\])+)", last)
         if indexed:
             key, positions = indexed.group(1), [int(i) for i in _INDEX.findall(indexed.group(2))]
@@ -855,6 +969,11 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     ):
         parent.pop(key)
         logger.info(f"Patcher → removed {where}")
+
+    # No edit brings a known error of the bank back (P40).
+    if state.get("known_errors"):
+        from openapi_generator.utils.known_errors import apply_known_errors, record
+        record(updated, apply_known_errors(updated, state["known_errors"]))
 
     # What an edit put where OpenAPI 3.0 does not allow it stays out of the
     # document and goes to the next review as a shape error.

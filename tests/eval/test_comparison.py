@@ -73,7 +73,7 @@ def test_extra_contract_leaf_is_listed_not_counted_as_error():
     })
     result = compare(generated, reference)
     assert result.contract.absent == [] and result.contract.differing == []
-    assert result.contract.extra == ["components.schemas.Foo.required[0]"]
+    assert result.contract.extra == ["components.schemas.Foo.required[=a]"]
 
 
 def test_ref_siblings_are_flagged():
@@ -94,3 +94,44 @@ def test_composition_member_order_is_significant():
     generated = _doc({"Foo": {"allOf": [{"type": "object"}, {"$ref": "X"}]}})
     result = compare(generated, reference)
     assert result.contract.absent or result.contract.differing
+
+
+# ── P37: the lists whose order means nothing ──────────────────────────────
+
+def test_enum_and_required_in_another_order_are_equal():
+    reference = _doc({"Foo": {"type": "object", "required": ["a", "b"], "properties": {
+        "k": {"type": "string", "enum": ["X", "Y", "Z"]}}}})
+    generated = _doc({"Foo": {"type": "object", "required": ["b", "a"], "properties": {
+        "k": {"type": "string", "enum": ["Z", "X", "Y"]}}}})
+    result = compare(generated, reference)
+    assert result.contract.absent == [] and result.contract.differing == []
+    assert result.contract.extra == []
+
+
+def test_a_parameter_in_another_position_is_equal():
+    scope = {"name": "scope", "in": "query", "schema": {"type": "string"}}
+    fil = {"name": "filter", "in": "query", "schema": {"type": "string"}}
+    reference = _doc(paths={"/x": {"get": {"parameters": [scope, fil], "responses": {"200": {}}}}})
+    generated = _doc(paths={"/x": {"get": {"parameters": [fil, scope], "responses": {"200": {}}}}})
+    result = compare(generated, reference)
+    assert result.contract.absent == [] and result.contract.differing == []
+
+
+def test_a_different_value_is_still_a_difference():
+    reference = _doc({"Foo": {"type": "object", "required": ["a", "b"]}}, paths={
+        "/x": {"get": {"parameters": [{"name": "scope", "in": "query", "schema": {"type": "string"}}],
+                       "responses": {"200": {}}}}})
+    generated = _doc({"Foo": {"type": "object", "required": ["a", "c"]}}, paths={
+        "/x": {"get": {"parameters": [{"name": "scope", "in": "query", "schema": {"type": "object"}}],
+                       "responses": {"200": {}}}}})
+    result = compare(generated, reference)
+    assert "components.schemas.Foo.required[=b]" in result.contract.absent
+    assert "components.schemas.Foo.required[=c]" in result.contract.extra
+    assert [p for p, _, _ in result.contract.differing] == [
+        "paths./x.get.parameters[query:scope].schema.type"]
+
+
+def test_a_composition_still_keeps_its_order():
+    reference = _doc({"Foo": {"allOf": [{"$ref": "#/A"}, {"type": "object"}]}})
+    generated = _doc({"Foo": {"allOf": [{"type": "object"}, {"$ref": "#/A"}]}})
+    assert compare(generated, reference).contract.absent

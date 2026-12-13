@@ -255,6 +255,38 @@ def document_metadata(
     return out
 
 
+# Said of a server variable whose `default` the specification gives no value for
+# (PROBLEMS P38, decided 11/Dec). Fixed wording, written by code, so it reads as
+# the tool speaking, as placeholder_servers's description does.
+EMPTY_DEFAULT_NOTE = (
+    "The specification gives no value for this variable; it depends on the "
+    "deployment, so the default is left empty."
+)
+
+
+def explain_empty_defaults(variables: Dict[str, Dict[str, Any]]) -> List[str]:
+    """Add EMPTY_DEFAULT_NOTE to the description of each variable whose default is empty.
+
+    OpenAPI 3.0 requires a `default` and accepts the empty string; the empty
+    one stays — no value the specification does not state is written — and the
+    description says why it is empty. Returns the names of the variables noted.
+    """
+    noted = []
+    for name, variable in (variables or {}).items():
+        if not isinstance(variable, dict) or variable.get("default") not in ("", None):
+            continue
+        description = str(variable.get("description") or "").strip()
+        if EMPTY_DEFAULT_NOTE in description:
+            continue
+        if description and description[-1] not in ".!?":
+            description += "."
+        # description before default, the order the published specs use.
+        rest = {k: v for k, v in variable.items() if k != "description"}
+        variables[name] = {"description": f"{description} {EMPTY_DEFAULT_NOTE}".strip(), **rest}
+        noted.append(name)
+    return noted
+
+
 def placeholder_servers(explanation: str = "") -> Dict[str, Any]:
     """A Server Object left blank, for when the specification yields no server.
 

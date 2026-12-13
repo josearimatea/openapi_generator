@@ -22,6 +22,8 @@ Inputs interpolated into the prompt:
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from openapi_generator.prompts.precedence import PRECEDENCE
+
 _SYSTEM = """\
 You are an expert in 3GPP technical specifications and OpenAPI 3.0 design.
 
@@ -63,6 +65,13 @@ problem asks for something that content held, write an 'add' that puts it where
 OpenAPI places it, copying it from that list exactly as it was; never at the
 place it was found. Content no confirmed problem asks for stays out.
 
+Two kinds of fix are never written, whatever a problem says:
+  - one about a request body's `required` field: code sets it when each piece
+    is written, and OpenAPI makes it optional;
+  - one about how the YAML is written — quoting a key such as `4XX`, key
+    order, indentation. The document is a data structure, and the code that
+    writes it out decides those; an edit cannot change them.
+
 Return no fixes when the confirmed problems call for none. An empty list ends
 the corrections, which is the right outcome for a sound document.
 """
@@ -93,6 +102,6 @@ Produce the ValidatorVerdict now.
 """
 
 validator_prompt = ChatPromptTemplate.from_messages([
-    ("system", _SYSTEM),
+    ("system", _SYSTEM + "\n" + PRECEDENCE),
     ("human", _USER),
 ])

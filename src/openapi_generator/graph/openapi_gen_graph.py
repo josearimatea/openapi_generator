@@ -76,6 +76,15 @@ def finish_node(state: dict, llm=None, retriever=None) -> dict:
     node, and nothing drops its collection yet (PROBLEMS P23).
     """
     from openapi_generator.rag.spec_index import drop_spec_collection
+    from openapi_generator.utils.known_errors import not_followed
+
+    # The document follows every known error of the bank (P40).
+    missed = not_followed(state.get("final_openapi") or {}, state.get("known_errors") or [])
+    if missed:
+        logger.warning(f"Finish → the document does not follow known error(s) {missed}; "
+                       "see x-ai-generation.known-errors")
+    elif state.get("known_errors"):
+        logger.info(f"Finish → the document follows all {len(state['known_errors'])} known error(s)")
 
     drop_spec_collection(state.get("spec_collection", ""))
     return {"spec_collection": ""}

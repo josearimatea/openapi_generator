@@ -21,7 +21,10 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-13, tarde (P40: erros conhecidos do banco num documento à parte,
+Última atualização: 2026-12-13, noite (passo 6, itens 1 a 9 feitos no código, com testes:
+P34, P36, P35, P15, P31 com alcance reduzido, P39, P37, P38, P40; nada medido ainda; ver PLANO,
+passo 6, "Feito em 13/dez").
+Antes: 2026-12-13, tarde (P40: erros conhecidos do banco num documento à parte,
 aplicado sempre — a decisão 1 passa a ser corrigida por ele; os outros problemas do banco o
 usuário corrige pela errata; nada se corrige pela spec sozinha; a precedência continua valendo,
 para decisões).
@@ -184,16 +187,16 @@ em "Resolvidos", com o motivo de cada fechamento, ou em "Não são defeitos".
 | Item | O que falta | Estado | PLANO |
 |---|---|---|---|
 | P33 | nenhuma decisão pendente (as cinco decididas em 11 e 13/dez); os consertos estão no passo 6 | decidido | "Decisões" |
-| P34 | passar `openapi_mapping.references` ao Patcher (o corpo `{}` do `notifyMOICreation`) | a fazer | passo 6.1 |
-| P36 | a edição achar o lugar escrito entre aspas ou sem `{}`; pedidos só de serialização do YAML. Sozinho, teria consertado os erros 3, 4 e 5 | a desenhar | passo 6.2 |
-| P35 | o guia manda `required: true`, e o modelo não escreveu em 2 dos 5 callbacks; a revisão pediu e a edição se perdeu (P36) | decidido: o Patcher completa em código; Reflector e Validator não cobram | passo 6.3 |
-| P15 | a chave do callback: o `$` sai de uma regra explícita do guia, não do exemplo do prompt | decidido, a fazer | passo 6.4 |
-| P37 | a conferência rápida compara por posição: `enum`/`required` como conjuntos, parâmetros por (`in`, `name`) | decidido, a fazer | passo 6.7 |
-| P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | decidido, a fazer | passo 6.8 |
-| P40 | erros conhecidos do banco num documento à parte, aplicado sempre (o `value` no `required` de `MoiChange` e `PatchItem`) | decidido, a fazer | passo 6.9 |
+| P34 | passar `openapi_mapping.references` ao Patcher (o corpo `{}` do `notifyMOICreation`) | feito (13/dez), não medido | passo 6.1 |
+| P36 | a edição achar o lugar escrito entre aspas ou sem `{}`; pedidos só de serialização do YAML. Sozinho, teria consertado os erros 3, 4 e 5 | feito (13/dez), não medido; serialização só por prompt | passo 6.2 |
+| P35 | o guia manda `required: true`, e o modelo não escreveu em 2 dos 5 callbacks; a revisão pediu e a edição se perdeu (P36) | feito (13/dez), não medido | passo 6.3 |
+| P15 | a chave do callback: o `$` sai de uma regra explícita do guia, não do exemplo do prompt | feito (13/dez), não medido | passo 6.4 |
+| P37 | a conferência rápida compara por posição: `enum`/`required` como conjuntos, parâmetros por (`in`, `name`) | feito (13/dez) | passo 6.7 |
+| P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | feito (13/dez), não medido | passo 6.8 |
+| P40 | erros conhecidos do banco num documento à parte, aplicado sempre (o `value` no `required` de `MoiChange` e `PatchItem`) | feito (13/dez), não medido | passo 6.9 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
-| P31 | as specs que a cláusula de origem cita (a 32.158 na `3gpp_rel18_all`) como contexto da peça | a fazer | passo 6.5 |
-| P39 | regra reprovada pelo banco é descartada pela nota (deve ir a revisão), e a nota é lida do campo errado | decidido, a fazer | passo 6.6 |
+| P31 | as specs que a cláusula de origem cita (a 32.158 na `3gpp_rel18_all`) como contexto da peça | feito (13/dez) com alcance reduzido, não medido | passo 6.5 |
+| P39 | regra reprovada pelo banco é descartada pela nota (deve ir a revisão), e a nota é lida do campo errado | feito (13/dez), não medido | passo 6.6 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento | aberto em parte, sem efeito medido | "Depois" |
 | P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
 | P25 | README, NODES.md e docstrings no desenho atual | aberto | "Depois" |
@@ -498,7 +501,7 @@ investigação de cada uma):
 
 ### P34 — O Patcher não recebe o schema que a regra nomeia em `references`
 
-**Estado:** aberto (11/dez), causa achada no código. Conserto no PLANO, passo 6.
+**Estado:** feito (13/dez), não medido: a linha `references` no bloco da regra (PLANO, passo 6, "Feito em 13/dez"). *Antes: aberto (11/dez), causa achada no código.*
 
 O `_build_rules_block` (`nodes/patcher.py`) passa ao modelo o texto da regra e
 `openapi_object`, `openapi_field` e `openapi_value` do mapeamento, mas não
@@ -514,7 +517,7 @@ mapeamento.
 
 ### P35 — `requestBody.required`: o guia manda, o modelo não escreveu em 2 callbacks
 
-**Estado:** decidido (11/dez, decisão 3 do P33, ajustada pelo usuário): **o código do Patcher
+**Estado:** feito (13/dez), não medido (`utils/request_body.py`). Decidido em 11/dez (decisão 3 do P33, ajustada pelo usuário): **o código do Patcher
 completa `required: true`; o Reflector e o Validator não cobram o campo** (PLANO, passo 6.3). *O diagnóstico de antes ("sem regra, a decidir") estava errado.*
 
 O oficial escreve `required: true` no corpo dos 5 callbacks. O modelo escreveu em 3
@@ -547,7 +550,7 @@ e, pelo laço, do P36).
 
 ### P15 (reaberto 11/dez) — A chave do callback: o `$` vinha do exemplo do prompt
 
-**Estado:** decidido (11/dez, decisão 2 do P33): **com `$`, por regra explícita no guia.** A
+**Estado:** feito (13/dez), não medido. Decidido em 11/dez (decisão 2 do P33): **com `$`, por regra explícita no guia.** A
 fazer (PLANO, passo 6.4). A entrada antiga do P15 está em Resolvidos, no P11–P16.
 
 O banco escreve a chave sem `$` (`{request.body#/notificationRecipientAddress}`), e o gerado
@@ -579,7 +582,7 @@ com `$` dão a mesma instrução. **O custo:** o documento fica diferente da con
 
 ### P36 — A correção não acha o lugar quando o Validator o escreve diferente
 
-**Estado:** aberto (11/dez). **É o conserto de maior efeito do passo 6:** na rodada 1 a
+**Estado:** feito (13/dez), não medido: o código acha a chave com aspas ou sem as chaves; os pedidos de serialização são descartados pelos prompts (ver a nota no PLANO, passo 6, sobre as aspas dos códigos de status). *Antes: aberto (11/dez).* **É o conserto de maior efeito do passo 6:** na rodada 1 a
 revisão pediu exatamente as correções dos erros 3, 4 e 5 (o `$ref` do corpo do
 `notifyMOICreation` e o `required: true` dos dois callbacks), e todas caíram em "could not set"
 por causa do lugar entre aspas. O `$request: {}` está consertado no código (`d56b0e2`), mas fica
@@ -604,7 +607,7 @@ passo 6, com teste.
 
 ### P37 — A conferência rápida diverge dos critérios do analysis
 
-**Estado:** decidido (11/dez, decisão 4 do P33), a fazer (PLANO, passo 6.7). O propósito do
+**Estado:** feito (13/dez): conjuntos e (`in`, `name`); no YAML de 25/nov, 77% → 88% de contrato (só ordem; não é medida). Decidido em 11/dez (decisão 4 do P33). O propósito do
 módulo já está escrito na docstring de `eval/comparison.py` (11/dez).
 
 **É só local:** nada no pipeline importa o `eval` (`eval/__init__.py`); roda à parte
@@ -624,7 +627,7 @@ coisa. Ou ela passa a comparar como o analysis, ou deixa de ser citada como núm
 
 ### P38 — `servers` com `default` vazio nas variáveis
 
-**Estado:** decidido (11/dez, decisão 5 do P33): **manter o `default` vazio e explicar a lacuna
+**Estado:** feito (13/dez), não medido (`explain_empty_defaults`). Decidido em 11/dez (decisão 5 do P33): **manter o `default` vazio e explicar a lacuna
 na `description` da variável.** A fazer (PLANO, passo 6.8). Fica fora do placar do analysis,
 que não pontua o cabeçalho.
 
@@ -676,7 +679,7 @@ Também fora do placar, e **não é defeito** pelos `RULES` do analysis (prosa):
 
 ### P39 — Regra reprovada pelo banco é descartada pela nota, e a nota é lida do campo errado
 
-**Estado:** decidido (13/dez), a fazer (PLANO, passo 6.6).
+**Estado:** feito (13/dez), não medido: sem `drop`; a nota lida de `reflector_score`; o modelo registra a decisão sobre cada regra em revisão (`disputed`).
 
 O `_rule_verdict` (`nodes/patcher.py`) decide como cada regra entra no prompt:
 
@@ -708,8 +711,8 @@ raciocínio; a aprovada continua `ok`. A nota é lida de `reflector_score`, acei
 
 ### P40 — Erros conhecidos do banco: um documento à parte, aplicado sempre
 
-**Estado:** decidido (13/dez), a fazer (PLANO, passo 6, item 9). O formato (estruturado e
-aplicado pelo código, a recomendação) se confirma ao começar o item.
+**Estado:** feito (13/dez), não medido. Formato confirmado pelo usuário (13/dez): estruturado e
+aplicado pelo código, em `known_errors/ts_28532.yaml` (detalhe no PLANO, passo 6, "Feito em 13/dez").
 
 **A distinção (do usuário, 13/dez):** a precedência (errata > banco > spec > legado >
 convenções) ordena **decisões**, isto é, escolhas entre formas válidas. Um **erro conhecido**

@@ -323,10 +323,15 @@ def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             "stops rather than write the document without its text."
         )
 
+    # The bank's known errors for this specification, always read (P40).
+    from openapi_generator.utils.known_errors import load_known_errors
+    known_errors = load_known_errors(rag_exclude[0]["spec_number"] if rag_exclude else "")
+
     return {
         "parsed_spec_sections": parsed_sections,
         "spec_collection": spec_collection,
         "rag_exclude": rag_exclude,
+        "known_errors": known_errors,
         "current_op_idx": 0,
         "op_iteration_count": 0,
         "validated_fragments_by_op": {},

@@ -23,6 +23,10 @@ INPUTS_RULES_DIR     = f"{INPUTS_DIR}/rules"
 INPUTS_LEGACY_DIR    = f"{INPUTS_DIR}/legacy"
 INPUTS_AUXILIARY_DIR = f"{INPUTS_DIR}/auxiliary"
 
+# Known errors of the rules bank, one document per specification (PROBLEMS
+# P40). Project decisions, versioned — not under data/inputs/, which is not.
+KNOWN_ERRORS_DIR     = f"{ROOT}/known_errors"
+
 OUTPUTS_DIR              = f"{DATA_DIR}/outputs"
 OUTPUTS_TEST_LOADER_DIR  = f"{OUTPUTS_DIR}/test_loader"
 OUTPUTS_TEST_PLANNER_DIR = f"{OUTPUTS_DIR}/test_planner"

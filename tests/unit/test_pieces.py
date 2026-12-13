@@ -212,15 +212,47 @@ def test_an_edit_sets_its_place_and_creates_what_is_missing():
     assert not _set_at(doc, "paths./x.get.parameters[5]", {})
     # Half a key holding a dot: refused rather than guessed.
     assert not _set_at(doc, "paths./x.get.callbacks.n.{$request.body#/a}.post", {})
-    # Deeper than one new step: refused. The expression written without its
-    # braces (run of 25/Nov) would otherwise leave an empty `$request` key.
+    # Deeper than one new step: refused. An expression the document does not
+    # hold, written without braces, would otherwise leave an empty `$request` key.
     doc["paths"]["/x"]["get"]["callbacks"] = {"n": {"{$request.body#/a}": {"post": {}}}}
-    assert not _set_at(doc, "paths./x.get.callbacks.n.$request.body#/a.post.requestBody", {})
+    assert not _set_at(doc, "paths./x.get.callbacks.n.$request.body#/b.post.requestBody", {})
     assert doc["paths"]["/x"]["get"]["callbacks"] == {"n": {"{$request.body#/a}": {"post": {}}}}
     assert _set_at(doc, "paths./x.get.callbacks.n.{$request.body#/a}.post.requestBody", {"required": True})
     assert doc["paths"]["/x"]["get"]["parameters"] == [{"name": "z"}, {"name": "b"}]
     assert doc["paths"]["/x"]["get"]["responses"] == {"404": {"description": "gone"}}
     assert doc["components"]["schemas"]["New"] == {"type": "string"}
+
+
+@pytest.mark.parametrize("written", [
+    "'{$request.body#/a}'",       # as the YAML shows the key (run of 25/Nov, round 1)
+    '"{$request.body#/a}"',
+    "$request.body#/a",           # without its braces (round 3)
+])
+def test_an_edit_finds_a_key_written_with_quotes_or_without_braces(written):
+    """P36: the Validator writes the place as it reads it in the YAML."""
+    doc = {"paths": {"/x": {"put": {"callbacks": {"n": {
+        "{$request.body#/a}": {"post": {"requestBody": {"content": {}}}}}}}}}}
+    base = f"paths./x.put.callbacks.n.{written}.post"
+    assert _set_at(doc, f"{base}.requestBody.required", True)
+    assert _set_at(doc, f"{base}.responses", {"204": {"description": "ok"}})
+    callback = doc["paths"]["/x"]["put"]["callbacks"]["n"]
+    assert list(callback) == ["{$request.body#/a}"]           # no `$request`, no quoted twin
+    assert callback["{$request.body#/a}"]["post"]["requestBody"]["required"] is True
+    assert patcher._locate(doc, f"{base}.responses.204".split(".")) is not None
+
+
+def test_a_new_key_written_with_quotes_is_created_without_them():
+    doc = {"paths": {"/x": {"get": {"responses": {}}}}}
+    assert _set_at(doc, "paths./x.get.responses.'4XX'", {"description": "client error"})
+    assert doc["paths"]["/x"]["get"]["responses"] == {"4XX": {"description": "client error"}}
+
+
+def test_a_step_matching_two_keys_once_bare_is_not_guessed():
+    doc = {"m": {"{a}": 1, "a": 2}}
+    assert patcher._locate(doc, ["m", "'a'"]) == (doc["m"], "a")      # exact once unquoted
+    assert patcher._locate(doc, ["m", "{a}"]) == (doc["m"], "{a}")    # exact
+    doc = {"m": {"{a}": 1, "'a'": 2}}
+    assert patcher._locate(doc, ["m", "a"]) is None                   # two keys are `a` bare
 
 
 def test_the_correction_moves_a_schema_by_two_edits_and_touches_nothing_else():

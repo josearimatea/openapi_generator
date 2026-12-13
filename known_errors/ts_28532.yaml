@@ -1,0 +1,45 @@
+# Erros conhecidos do banco de regras para a TS 28.532 (docs/PROBLEMS.md, P40).
+#
+# Um erro conhecido não é uma escolha entre formas válidas (essas seguem a
+# precedência, e as do usuário vão pela errata, P28): é algo que as decisões do
+# projeto já julgaram errado, com evidência. O código aplica cada entrada depois
+# que o Patcher põe as peças, de novo depois de cada rodada de correção, e
+# registra o resultado em x-ai-generation.known-errors.
+#
+# Uma entrada só entra com a evidência: a decisão que a julgou, o texto
+# normativo e o oficial como confirmação. Nunca pela spec sozinha.
+#
+# Ações:
+#   remove_value — tira `value` da lista em `where` (sem a lista, se ela esvaziar);
+#   remove       — tira o que está em `where`;
+#   set          — escreve `value` em `where` (o pai tem de existir).
+
+spec_number: "28532"
+
+entries:
+  - id: moichange-required-value
+    where: components.schemas.MoiChange.required
+    action: remove_value
+    value: value
+    evidence:
+      decided_by: >-
+        openapi_analysis docs/RULES_rules_bank.md §5.8 (julgado errado) e §5.6
+        ("M" sozinho não decide: é qualificador de suporte, não presença);
+        resíduo aceito no rulesbank (N.8, 18/nov).
+      normative: >-
+        TS 32.158 §6.3.3: "When removing a secondary resource, the "value"
+        property is absent".
+      official: "required: [notificationId, op, path] (ProvMnS, Rel-18)"
+
+  - id: patchitem-required-value
+    where: components.schemas.PatchItem.required
+    action: remove_value
+    value: value
+    evidence:
+      decided_by: >-
+        openapi_analysis docs/RULES_rules_bank.md §5.8 (julgado errado) e §5.6;
+        resíduo aceito no rulesbank (N.8, 18/nov).
+      normative: >-
+        TS 32.158 §6.3.3: "When removing a secondary resource, the "value"
+        property is absent"; o JSON Patch da 32.158 tem required [op, path].
+      official: "required: [op, path] (ProvMnS, Rel-18)"

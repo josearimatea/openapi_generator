@@ -36,6 +36,8 @@ Inputs interpolated:
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from openapi_generator.prompts.precedence import PRECEDENCE
+
 
 # ── PASS 1 ───────────────────────────────────────────────────────────────────
 
@@ -46,7 +48,7 @@ You are reviewing ONE operation that already exists in a LEGACY OpenAPI
 document. Your job is to decide what happens to this operation in the new
 document the pipeline is building.
 
-Inputs you receive (in priority order):
+Inputs you receive:
   1. LEGACY FRAGMENT  — the starting point. Treat as authoritative unless the
                         rules or the spec contradict it.
   2. CANDIDATE RULES  — rules from rules_bank that were deterministically
@@ -71,7 +73,8 @@ ACTUALLY apply. Empty list is fine when 'keep' and no rule is needed.
 
 NEVER invent rule indices. NEVER change path or method. Only the action
 and rule association are yours to decide.
-"""
+
+""" + PRECEDENCE
 
 _PASS1_USER = """\
 OPERATION UNDER REVIEW: {op_label}
@@ -159,7 +162,7 @@ Produce the PlannerPass2Op now.
 """
 
 pass2_prompt = ChatPromptTemplate.from_messages([
-    ("system", _PASS2_SYSTEM),
+    ("system", _PASS2_SYSTEM + "\n" + PRECEDENCE),
     ("human", _PASS2_USER),
 ])
 

@@ -168,6 +168,14 @@ class PatcherPiece(BaseModel):
             "an outer key."
         ),
     )
+    disputed: List[str] = Field(
+        default_factory=list,
+        description=(
+            "One line per DISPUTED rule among the applicable rules: "
+            "'[<index>] applied — <why>' or '[<index>] omitted — <why>'. Empty "
+            "when no rule is DISPUTED."
+        ),
+    )
 
 
 class PatcherEdit(BaseModel):

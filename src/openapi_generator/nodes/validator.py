@@ -138,6 +138,18 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             },
         }
 
+    # A place a known error of the bank corrects is not asked back (P40): the
+    # entry holds the decision, with its evidence.
+    from openapi_generator.utils.known_errors import corrects
+    fixes = []
+    for fix in verdict.fixes:
+        entry = corrects(state.get("known_errors") or [], fix.where)
+        if entry:
+            logger.info(f"Validator → fix at {fix.where} dropped: known error {entry} corrects it")
+        else:
+            fixes.append(fix)
+    verdict.fixes = fixes
+
     # 'correction' is what the routing counts towards a retry; every fix asks
     # the Patcher to change the document, whichever action it names.
     errors = [

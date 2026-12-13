@@ -58,6 +58,18 @@ LLM_MAX_RETRIES = int(os.getenv("OPENAPI_GEN_LLM_MAX_RETRIES", "2"))
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "3gpp_rel18_28")
+# The corpus searched for the specifications a clause cites (PROBLEMS P31): the
+# first of these that exists, as openapi_rulesbank's GPP_CORPUS_COLLECTIONS. The
+# whole release comes first because a 28-series specification cites others — TS
+# 32.158 for its URIs and its JSON Patch — that the 28-series subset does not hold.
+GPP_CORPUS_COLLECTIONS = [
+    name.strip()
+    for name in os.getenv("OPENAPI_GEN_CORPUS_COLLECTIONS", "3gpp_rel18_all,3gpp_rel18_28").split(",")
+    if name.strip()
+]
+# Passages per cited specification, and how many cited specifications per piece.
+CITED_SPEC_CHUNKS = int(os.getenv("OPENAPI_GEN_CITED_SPEC_CHUNKS", "3"))
+CITED_SPECS_PER_PIECE = int(os.getenv("OPENAPI_GEN_CITED_SPECS_PER_PIECE", "3"))
 OPENAPI_COLLECTION_NAME = os.getenv("OPENAPI_COLLECTION_NAME", "openapi_reference")
 
 # ── Embeddings ────────────────────────────────────────────────────
@@ -95,14 +107,6 @@ SPEC_COLLECTION_PREFIX = "spec_tmp_"
 SPEC_CHUNK_SIZE = int(os.getenv("OPENAPI_GEN_SPEC_CHUNK_SIZE", "1000"))
 SPEC_CHUNK_OVERLAP = int(os.getenv("OPENAPI_GEN_SPEC_CHUNK_OVERLAP", "200"))
 SPEC_RETRIEVE_CHUNKS = int(os.getenv("OPENAPI_GEN_SPEC_RETRIEVE_CHUNKS", "8"))
-
-# ── Rule gating (nodes.patcher) ───────────────────────────────────
-# A rules_bank rule the bank's Validator rejected is still force-included by its
-# Builder at MAX_ITERATIONS, so the Patcher decides what to do with it from the
-# Reflector's own assessment. When the Reflector flagged the rule AND scored it
-# below this threshold, the rule is dropped; otherwise it reaches the prompt
-# marked as disputed. A null score means "not scored" and never condemns a rule.
-RULE_RESCUE_CONFIDENCE = float(os.getenv("OPENAPI_GEN_RULE_RESCUE_CONFIDENCE", "0.7"))
 
 # ── Section parsing (utils.parsers.parse_sections) ────────────────
 # When True, drop sections whose title contains no 3+ letter word

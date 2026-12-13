@@ -18,7 +18,9 @@ Regras de trabalho, valem para todos os passos:
 
 Os pontos marcados **a decidir** esperam o usuário antes de o passo começar.
 
-**O que falta (13/dez):** o passo 6, o passo 3 (adiado) e "Depois", nesta ordem. As decisões
+**O que falta (13/dez, noite):** do passo 6, gerar e medir (item 10, custa LLM, espera o ok) e
+registrar o resultado (item 11); depois o passo 3 (adiado) e "Depois". Os itens 1 a 9 do passo 6
+estão feitos no código, com testes, e ainda não medidos. As decisões
 estão todas tomadas ("Decisões"). Os passos concluídos estão em "Feitos", no fim, como registro.
 
 ---
@@ -48,7 +50,10 @@ Detalhe no P33 do PROBLEMS.
 
 ## Passo 6 — Os erros da medição de 11/dez (P33–P40)
 
-**Estado:** a começar (11/dez). Nenhum item depende de decisão.
+**Estado (13/dez, noite):** itens 1 a 9 feitos no código, com testes (191 passam), sem
+commit ainda; **nada disso foi medido**. Falta o item 10 (gerar e medir, com ok explícito) e o
+11. O que cada item virou, e onde se afastou do texto abaixo, está em "Feito em 13/dez", no fim
+do passo.
 
 1. **P34, `references` ao Patcher:** o bloco de cada regra passa a levar
    `openapi_mapping.references` (o schema que a regra nomeia), como os outros campos do
@@ -127,6 +132,60 @@ Detalhe no P33 do PROBLEMS.
    5 do generator pelos itens 1 a 4, os 2 do banco pelo item 9), e nada certo pode virar
    errado.
 11. Registrar no PROBLEMS e no RASTREIO, com o commit de cada item.
+
+**Feito em 13/dez (itens 1 a 9; sem gerar, sem medir):**
+
+1. **P34:** o bloco da regra ganha a linha `references`, com o alvo do `$ref`
+   (`'#/components/schemas/<Nome>'`, ou `'<arquivo>#/…'` quando externo); o prompt diz que um
+   corpo ou resposta cujo valor é só o media type tem o schema ali. Teste com as 11 regras de
+   `request_body` do banco de 18/nov (`NotifyMoiCreation` chega ao prompt).
+2. **P36:** o `_locate` acha a chave escrita entre aspas (`'{$request…}'`, como o YAML a mostra)
+   ou sem as chaves (`$request.…`), só quando uma única chave casa; uma chave nova é criada sem
+   aspas. Os pedidos só de serialização (pôr `4XX` entre aspas) **são descartados pelos prompts**
+   (Validator e correção), não por código. Ver a nota abaixo.
+3. **P35:** `utils/request_body.py` completa `required: true` (primeiro, como o oficial) em todo
+   corpo sem `required`, nas peças de operação e de callback. Corpo opcional só por sinal
+   estruturado: uma regra que mapeia `requestBody.required` como falso; o texto da regra não é
+   lido ("optionally commentSystem" fala de um campo). O Reflector não o conta como problema e o
+   Validator não escreve correção dele.
+4. **P15:** o guia (`callback`) e a tarefa da peça de callback dizem: a chave é a expressão na
+   gramática do OpenAPI, com `$`, acrescentado se a regra o omite, nada mais muda.
+5. **P31, com o alcance reduzido (decisão minha, a confirmar):** `rag/cited_specs.py` acha as
+   citações ("TS 32.158 [15]", também partidas nas tabelas em grade) nas cláusulas de origem da
+   peça e na cláusula de URI do `servers`, busca cada spec citada (até 3 por peça) com
+   `spec_number` + `annex: False`, na primeira coleção que existir de
+   `["3gpp_rel18_all","3gpp_rel18_28"]`, pela frase em volta da citação, e põe o resultado num
+   bloco próprio ("CITED SPECIFICATIONS"); o contexto da revisão por operação o leva junto. A
+   spec gerada nunca é buscada ali. **Não mudei a coleção nem a exclusão das buscas por
+   similaridade** (Planner, Reflector sobre o documento, Patcher sem cláusula): elas não têm
+   filtro e hoje acham a 28.532 no corpus; tirar a spec inteira e passar à coleção de todas as
+   séries mudaria o contexto de todos os nós, que é o "P31 resto", em "Depois". A linha de
+   precedência (`prompts/precedence.py`) está em todos os prompts com LLM que leem regras e
+   texto da spec: Planner (passadas 1 e 2), Patcher (peça, correção, `servers`), Reflector (as
+   duas passadas) e Validator; a passada 1 do Planner deixou de chamar a lista de entradas de
+   "ordem de prioridade" (punha o legado acima das regras).
+6. **P39:** o caso `drop` saiu, com o `RULE_RESCUE_CONFIDENCE`; a reprovada vai a revisão com
+   objeção, defesa, nota (`reflector_score`, ou `reflection_confidence`) e a sugestão de
+   descarte do banco; a aprovada é `ok` qualquer que seja a nota. O modelo diz o que decidiu de
+   cada regra em revisão num campo novo, `disputed`, que vai ao log.
+7. **P37:** `enum` e `required` comparados como conjuntos, parâmetros por (`in`, `name`); o
+   resto das listas por posição. No YAML de 25/nov, a conferência rápida passa de 77% a 88% de
+   contrato (só a ordem; não é medida).
+8. **P38:** `explain_empty_defaults` acrescenta à `description` de cada variável com `default`
+   vazio uma frase fixa: "The specification gives no value for this variable; it depends on the
+   deployment, so the default is left empty."
+9. **P40:** `known_errors/ts_28532.yaml` (na raiz do repositório, versionado), lido pelo Loader
+   pelo número da spec; aplicado pelo Assembler depois da última peça e de novo depois de cada
+   rodada de correção; o Validator descarta correção num lugar que uma entrada corrige; o
+   resultado vai a `x-ai-generation.known-errors`; o nó final confere que o documento segue
+   cada entrada. Ações: `remove_value`, `remove`, `set`. Aplicado ao YAML de 25/nov (sem LLM),
+   deixa `MoiChange.required` e `PatchItem.required` iguais ao oficial.
+
+**Nota sobre o P36, a decidir:** os pedidos "pôr `4XX` entre aspas" vinham de um texto real da
+norma: o OpenAPI 3.0 diz que o código de status "MUST be enclosed in quotation marks" no YAML, e
+o oficial escreve `'200'`. Hoje o escritor do YAML põe aspas só onde o YAML exige (`'200'` sim,
+`4XX` não). Segui o plano (descartar o pedido); a alternativa é o escritor pôr aspas em todo
+código de status, o que atende a norma e tira o motivo do pedido.
 
 ## Passo 3 — A errata do generator (P28)
 

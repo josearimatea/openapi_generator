@@ -10,10 +10,11 @@ applies the decisions recorded in its RULES documents (prose is never an error,
 an equivalent form counts as right, and so on). This module only matches leaves.
 Its numbers are therefore never quoted as a result; see docs/PROBLEMS.md, P37.
 
-Lists are flattened by index, so `parameters`, `enum` and `required` written in
-another order count as differences, although OpenAPI gives them no order that
-matters (a parameter is identified by `in` and `name`). Comparing those as the
-analysis does is planned in docs/PLANO.md, step 6.
+Three lists carry no order that matters, and are compared as the analysis
+compares them (decided 11/Dec, PROBLEMS P37): `enum` and `required` as sets of
+values, and `parameters` by what identifies a parameter in OpenAPI, its `in`
+and `name`. Every other list is compared by position — a composition whose
+members moved is a difference.
 
 A single "how many leaves match" score is misleading, because it weighs a
 hand-written sentence the same as a type: descriptions that say the right thing
@@ -49,19 +50,39 @@ METADATA_ROOTS = ("info", "servers", "externalDocs", "openapi", "tags", "securit
 Leaves = Dict[str, Any]
 
 
-def flatten(node: Any, prefix: str = "") -> Leaves:
+# Lists of values whose order means nothing: each value is its own leaf.
+UNORDERED_KEYS = ("enum", "required")
+
+
+def _item_key(key: str, i: int, value: Any) -> str:
+    """How a list item is named in a leaf path: by what identifies it, or its position."""
+    if key in UNORDERED_KEYS and not isinstance(value, (dict, list)):
+        return f"[={value}]"
+    if key == "parameters" and isinstance(value, dict) and value.get("name") and value.get("in"):
+        return f"[{value['in']}:{value['name']}]"
+    return f"[{i}]"
+
+
+def flatten(node: Any, prefix: str = "", _key: str = "") -> Leaves:
     """Flatten a parsed document into {dotted.path: scalar}.
 
     List position is part of the path (`allOf[1].type`), so a composition whose
     members moved is reported as a difference rather than silently matching.
+    The exceptions are the lists whose order means nothing: a value of `enum` or
+    `required` is named by itself (`required[=id]`), and a parameter by its `in`
+    and `name` (`parameters[query:scope].schema.type`).
     """
     out: Leaves = {}
     if isinstance(node, dict):
         for key, value in node.items():
-            out.update(flatten(value, f"{prefix}.{key}" if prefix else str(key)))
+            out.update(flatten(value, f"{prefix}.{key}" if prefix else str(key), str(key)))
     elif isinstance(node, list):
         for i, value in enumerate(node):
-            out.update(flatten(value, f"{prefix}[{i}]"))
+            here = f"{prefix}{_item_key(_key, i, value)}"
+            if _key in UNORDERED_KEYS and not isinstance(value, (dict, list)):
+                out[here] = value
+            else:
+                out.update(flatten(value, here))
     else:
         out[prefix] = node
     return out

@@ -56,6 +56,8 @@ Registro de atualizações:
 - 2026-12-13 — a precedência ordena decisões, não erros: os erros conhecidos do banco vão num
   documento à parte, aplicado sempre (P40); nada se corrige pela spec sozinha; nenhuma regra é
   descartada pela nota (P39); as specs citadas entram no contexto, como no rulesbank.
+- 2026-12-13 (noite) — passo 6, itens 1 a 9, no código e com testes, sem medir; o P31 com
+  alcance menor que o planejado (só as specs citadas mudam de coleção).
 
 ---
 
@@ -1426,3 +1428,24 @@ indica acerto, e o generator deixa de descartar regras por ela: a reprovada vai 
 aprovada segue. Ficou também registrado que a precedência, decidida em novembro, não estava
 escrita em nenhum prompt; passa a estar, para que um trecho da spec no contexto não leve o
 modelo a mudar uma regra por conta própria, como o exemplo do prompt o levou a escrever o `$`.
+
+## 13/dez/2026 (noite) — os nove consertos, e onde o plano encolheu
+
+Os itens 1 a 9 do passo 6 foram feitos no código, com testes (191 passam), sem gerar e sem
+medir. A maior parte saiu como planejada: o schema que a regra só nomeia em `references` chega
+ao modelo (P34); a edição acha a chave que o Validator escreveu como o YAML a mostra, entre
+aspas, ou sem as chaves (P36); o `required: true` do corpo é escrito pelo código (P35); o `$` da
+chave do callback vem de uma regra do guia, e não do exemplo (P15); nenhuma regra é descartada
+pela nota (P39); a conferência rápida compara as listas sem ordem como o analysis (P37); a
+variável de servidor sem valor diz por que está vazia (P38); os dois erros conhecidos do banco
+saem de um documento do projeto, aplicado pelo código (P40).
+
+Dois pontos se afastaram do texto do plano, e ficam para o usuário. O primeiro é o P31: o plano
+trocava o corpus de todas as buscas pela coleção de todas as séries e tirava dela a spec gerada
+inteira. Ao ler o código, as buscas por similaridade do Planner e do Reflector não têm filtro e
+hoje acham a própria 28.532 no corpus; a troca mudaria o contexto de todos os nós de uma vez,
+sem medida, e isso é o "P31 resto". Ficou só a busca nova, a das specs citadas, com a coleção e
+a exclusão do plano. O segundo é o P36: os pedidos de pôr `4XX` entre aspas tinham base — a
+norma OpenAPI manda pôr aspas no código de status — e o plano mandava descartá-los; foram
+descartados pelos prompts, e a alternativa (o escritor do YAML pôr as aspas) ficou anotada.
+
