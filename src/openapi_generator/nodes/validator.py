@@ -37,8 +37,9 @@ def _document_yaml(document: Dict[str, Any]) -> str:
     that sit there. It used to cut at 24 000 characters, after the Reflector
     had stopped doing so; the ProvMnS document of 20/Sep had 26 756.
     """
+    from openapi_generator.utils.review_view import review_view
     try:
-        return yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+        return yaml.safe_dump(review_view(document), sort_keys=False, allow_unicode=True)
     except Exception as e:
         logger.warning(f"Validator → could not serialise the document: {e}")
         return "(the document could not be serialised)"
@@ -156,11 +157,15 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     # An operationId is settled by code when the operation is built (P41).
     from openapi_generator.utils.known_errors import corrects
     from openapi_generator.utils.operation_ids import is_operation_id_place
+    from openapi_generator.utils.review_view import is_generator_record
     fixes = []
     for fix in verdict.fixes:
         entry = corrects(state.get("known_errors") or [], fix.where)
         if entry:
             logger.info(f"Validator → fix at {fix.where} dropped: known error {entry} corrects it")
+        elif is_generator_record(fix.where):
+            logger.info(f"Validator → fix at {fix.where} dropped: the generator's record "
+                        "is not reviewed")
         elif is_operation_id_place(fix.where):
             logger.info(f"Validator → fix at {fix.where} dropped: the operationId is settled by code")
         else:

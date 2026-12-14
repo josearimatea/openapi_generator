@@ -1576,3 +1576,38 @@ pega só as duas regras dos erros conhecidos. Ainda não foi testado com LLM.
 O usuário fechou o P42 como erro conhecido e aceito, porque se resolve sozinho. Também
 aceitou o P44, a troca de media types que vem de a TS 28.532 se contradizer entre o texto e a
 tabela, com a ressalva escrita de que ele pode tirar media types do documento.
+
+## 14/dez/2026 — a geração completa, e o registro que a revisão não devia ler
+
+A primeira geração completa com todos os consertos convergiu, mas acrescentou `4XX` e `5XX` às
+quatro operações. O Reflector leu o `x-ai-generation`, onde o gerador registra que deixou essas
+respostas de fora (P27), e tratou o registro como defeito. O lugar não era endereço da API, então
+o Validator recebeu as 126 regras, aplicou as que tinham sido deixadas de fora de propósito, e
+desfez uma decisão certa. O usuário perguntou se isso tinha a ver com a análise ou com os testes.
+Não tinha: é só a revisão dentro do gerador, e a análise já ignora os blocos `x-`.
+
+Os consertos são dois:
+- a revisão lê o documento sem o registro, e descarta em código o que apontar para ele;
+- as regras deixadas de fora levam a decisão no bloco de regras, como os erros conhecidos.
+
+## 14/dez/2026 (fim) — o `required` que oscilava, e o media type que voltou
+
+A segunda geração completa convergiu e não acrescentou `4XX`/`5XX`. Mas o `required` do
+`Resource` oscilou: a correção o pôs na raiz do schema, ao lado do `oneOf`, e a rodada seguinte
+o tirou, porque o `composition_check` acusou a composição mal montada. O usuário perguntou por
+que havia a divergência e qual era o certo.
+
+O certo é o que o oficial faz: dentro do membro `object` do `oneOf`. As regras 67 a 72 são
+endereçadas ao `Resource` sem dizer onde ficam dentro dele, e a regra 73 dá a composição.
+Ao lado da composição, elas valeriam para todas as alternativas, e os membros que não são o
+objeto falhariam. A convenção existia, mas só no prompt da construção do Patcher e no código
+que confere. A correção e o Validator não a viam. Ela foi para o guia de `schema_property`,
+que todos os nós recebem. Ficou também uma garantia em código: uma correção que monta mal uma
+composição que estava bem montada é desfeita.
+
+Na geração seguinte, o `Resource` ficou certo em todas as rodadas, e a garantia não precisou
+agir. A análise deu 205 de 205 itens do oficial e 232 de 232 itens do gerado certos. A revisão,
+porém, não convergiu. Foi o P44: o Reflector seguiu o texto da TS 28.532 contra a tabela, a
+correção tirou os media types `3gpp-…` e não conseguiu pôr os `vnd.3gpp.…`, e a rodada
+seguinte os devolveu. O usuário manteve o P44 aceito, mas pediu que ficasse registrado com
+cuidado: já aconteceu algumas vezes, e pode ser preciso resolver no futuro.

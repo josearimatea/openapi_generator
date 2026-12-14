@@ -21,7 +21,12 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-13, noite, depois da geração de 13/dez (os 7 erros de 11/dez não
+Última atualização: 2026-12-14 (P41: a revisão não lê o `x-ai-generation`, as regras deixadas
+de fora levam a decisão no bloco de regras, a convenção do membro `object` está no guia e há
+uma garantia da composição em código; a geração das 16:57 foi medida pelo analysis, com
+205/205 e 232/232, mas não convergiu; P44 aconteceu nela e continua aceito, com cuidado; P43
+visto numa execução real).
+Antes: 2026-12-13, noite, depois da geração de 13/dez (os 7 erros de 11/dez não
 estão no YAML novo, conferido à mão e pela conferência rápida, sem o analysis; P41 o laço oscila
 e não converge, P42 o `disputed` escrito dentro da operação, P43 o custo gravado no YAML sem a
 última revisão; o `$` da chave do callback continua certo, P15).
@@ -227,10 +232,10 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | P40 | erros conhecidos do banco num documento à parte, aplicado sempre | feito e conferido (13/dez): aplicado, e o fim registra que o documento segue os 2; falta medir | passo 6.9 |
 | P31 | as specs citadas como contexto da peça; as buscas em duas fontes, como o rulesbank | feito (13/dez), sonda sem LLM; no log, a 32.158 chega ao `MoiChange`, ao GET e ao `servers`; efeito não medido | passo 6.5 |
 | P39 | regra reprovada pelo banco ia ao descarte pela nota, e a nota era lida do campo errado | feito (13/dez); nesta execução nenhuma regra ficou em disputa (todas `validated`), então não foi exercido | passo 6.6 |
-| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados, sem commit: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property` (queixa do `from` de 3/10 para 0/10 na bancada); Validator e correção do Patcher com as regras do lugar. Marca dos erros conhecidos no bloco de regras, para todos os nós (14/dez). Uma sonda inteira convergiu. Falta medir numa geração completa. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
+| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property`; Validator e correção do Patcher com as regras do lugar; marca dos erros conhecidos e das regras deixadas de fora no bloco de regras; a revisão não lê o `x-ai-generation`; a convenção do membro `object` no guia e a garantia da composição em código. Geração das 16:57: sem as oscilações antigas, a análise deu 205/205 e 232/232, mas a revisão não convergiu por causa do P44. Uma geração e uma análise. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
 | **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
-| P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido. É raro, mas pode tirar media types do documento | passo 7.4 |
-| P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; ainda não visto numa execução real | passo 7.3 |
+| P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
+| P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
 | P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
@@ -950,6 +955,90 @@ No banco completo, ela marca só as regras 90 (`MoiChange.required`) e 114
 bancadas mostram efeito. A marca dos erros conhecidos foi feita em 14/dez. Falta medir numa
 geração completa com a análise.
 
+**Geração completa de 14/dez** (banco completo de 18/nov, DEBUG,
+`data/outputs/logs/run_provmns_20261214_163225.log`). Foram 55 chamadas, 201 s e US$ 0,167.
+Uma primeira tentativa parou antes do LLM, com o Qdrant fora do ar.
+- **Convergiu** em 3 rodadas.
+- **Rodada 1:** três correções certas. Os dois `json-patch` viraram array, e o
+  `additionalProperties` do `Resource`, que a construção escreveu como propriedade, foi para o
+  lugar certo.
+- **Rodada 2, regressão:**
+  - o Reflector revisou o `x-ai-generation.error-responses`, o registro do gerador, e acusou que
+    as regras 37, 38, 42, 43, 44, 45, 49 e 50 pediam `4XX` e `5XX`. Essas são as respostas
+    deixadas de fora por decisão (P27), como no oficial;
+  - o lugar não é endereço da API, então caiu no "todas as regras";
+  - o Validator mandou acrescentar `4XX` e `5XX` nas quatro operações, e a correção aplicou.
+- **Rodada 3:** 12 queixas de aspas em `4XX` e `5XX`, que são formatação. O Validator recusou
+  corretamente.
+- **Conferência rápida:** o contrato ficou igual ao de 13/dez (143 de 166 exatos), mas os
+  extras subiram de 85 para 91, que são essas respostas. A análise não foi rodada. Ela ignora
+  os blocos `x-` e não foi afetada pelo registro.
+
+**Consertos (14/dez), testados sem LLM:**
+- a revisão (Reflector, Validator e correção do Patcher) lê o documento sem o
+  `x-ai-generation`, e problemas ou correções nesse lugar são descartados em código
+  (`utils/review_view.py`);
+- as regras que o Planner deixa de fora pela escolha das respostas de erro levam no bloco de
+  regras a decisão e o motivo, para todos os nós. A lista é recalculada pela mesma função pura
+  do Planner (`select_error_responses`). No banco completo, ela marca as mesmas 8 regras.
+
+Falta uma nova geração para medir.
+
+**Geração de 14/dez, 16:42** (`run_provmns_20261214_164248.log`): 62 chamadas, 205 s e
+US$ 0,115.
+- **Convergiu.** O `x-ai-generation` não foi revisado, e o documento saiu sem `4XX`/`5XX`.
+- **Nova oscilação, no `Resource`:**
+  - na rodada 2, a correção pôs `required: [id]` na raiz do schema, ao lado do `oneOf`;
+  - na rodada 3, o `composition_check` acusou a composição mal montada, e a correção o tirou.
+- **Conferência rápida:** 146 de 166 exatos e 84 extras.
+
+**De onde vinha a oscilação do `Resource`.**
+- As regras 67 a 72 são endereçadas ao `Resource` sem dizer onde ficam dentro dele. A regra 73
+  dá o `oneOf: [object, anyOf: [...]]`.
+- O lugar certo é dentro do membro `object` do `oneOf`, como no oficial. Escritas ao lado da
+  composição, as regras valeriam para todas as alternativas, e os membros que não são esse
+  objeto falhariam nelas.
+- Essa convenção só existia no prompt `_COMPOSITION` da construção do Patcher e no código do
+  `composition_check`. A correção do Patcher e o Validator não a viam.
+
+**Consertos (14/dez), testados sem LLM:**
+- O guia de `schema_property` (`schemas/rule_types.py`) ganhou a convenção. Com isso, todos os
+  nós que recebem o guia a veem. A frase: quando o `oneOf`/`anyOf` do schema lista um só membro
+  `object`, as regras endereçadas ao schema (`properties.<nome>`, `required`,
+  `additionalProperties`) são o conteúdo desse membro e vão dentro dele, nunca ao lado da
+  composição.
+- Uma garantia em código fica em `_apply_corrections`, no Patcher. Se uma correção deixa mal
+  montada a composição de um schema que estava bem montado, as edições desse schema são
+  desfeitas, e o log registra.
+- Testes: `tests/unit/test_composition_guard.py` e `tests/unit/test_review_view.py`. Os 246
+  testes passam.
+
+**Geração de 14/dez, 16:57** (`run_provmns_20261214_165721.log`,
+`provmns_20261214_165721.yaml`): 63 chamadas, 253 s e US$ 0,154.
+- **O erro do `Resource` não voltou.** O `required: [id]` ficou dentro do `oneOf[0]` em todas
+  as rodadas, e a garantia em código não precisou agir.
+- **Não convergiu.** Terminou com 3 correções pendentes, não aplicadas:
+  - duas trocas de media type para `vnd.3gpp.…` (P44);
+  - a remoção do `CmNotificationTypes`, que existe no oficial.
+- **Rodada 1:**
+  - consertou o `default` do PUT, que a construção escreveu como `$ref` direto a um schema;
+  - consertou os `json-patch`, que viraram array;
+  - 10 correções de callback deram "não aplicável", porque o lugar veio com colchetes.
+- **Rodadas 2 e 3:** o P44 tirou e devolveu os media types `3gpp-…`. O detalhe está no P44.
+- **O documento final é igual ao da geração das 16:42:** 146 de 166 exatos e 86 extras. Os 2
+  extras a mais são `required: false` explícitos em parâmetros de query do DELETE.
+- **Análise** (`openapi_analysis`, relatório
+  `data/outputs/reports/ProvMnS/generator/2026-12-14_17-10-23.txt`, 38 chamadas, US$ 0,188):
+  - OpenAPI válido;
+  - 205 de 205 itens do oficial reproduzidos certo;
+  - 232 de 232 itens do gerado certos;
+  - 0 errados, 0 faltando e 0 extras errados.
+  - Em 13/dez tinham sido 205/205 e 227/227.
+
+**Estado (14/dez).** O `operationId`, o `from`, o `x-ai-generation` e a composição do
+`Resource` não oscilaram mais. A revisão ainda não converge sempre: na geração das 16:57, o
+que impediu foi o P44. Foi uma geração e uma análise.
+
 ### P42 — O Patcher escreve `disputed` dentro da operação
 
 **O que acontece.** Na peça PUT, as duas tentativas devolveram o campo `disputed` **dentro** da
@@ -1015,6 +1104,30 @@ os dois media types `3gpp-…` e ficou só com `merge-patch+json` e `json-patch+
 completa, o caminho é genérico: uma frase dizendo que o texto da especificação não derruba
 uma regra do banco que ele contradiz (a precedência já diz isso, mas o Reflector às vezes
 ignora).
+
+**Aconteceu numa geração completa (14/dez, 16:57).** Continua aceito, por decisão do usuário,
+mas com cuidado: já aconteceu algumas vezes (2 de 40 chamadas da bancada, a sonda com1 e agora
+uma geração completa), e pode ser preciso resolver no futuro.
+- **Rodada 2:**
+  - o Reflector seguiu o texto da TS 28.532 e pediu para trocar
+    `application/3gpp-merge-patch+json` e `application/3gpp-json-patch+json` pelos
+    `vnd.3gpp.…`;
+  - a correção removeu os dois media types, mas não conseguiu criar os novos, porque as chaves
+    têm pontos;
+  - por uma rodada, o documento ficou sem eles.
+- **Rodada 3:**
+  - o Reflector acusou a falta deles pelas regras 18 e 22, e eles voltaram;
+  - em seguida pediu a troca de novo, e a revisão terminou sem convergir, com a troca pendente.
+- **Resultado:** o documento final saiu certo só porque a rodada seguinte devolveu os media
+  types. Se a remoção tivesse caído na última rodada, eles teriam saído do documento, como na
+  sonda com1.
+
+**Se for resolver,** o caminho continua o genérico: uma frase dizendo que o texto da
+especificação não derruba uma regra do banco que ele contradiz. Há dois pontos ligados, que
+também apareceram nesta geração:
+- a correção não acha um lugar cuja chave tem pontos;
+- a correção não acha um lugar escrito com colchetes (10 correções de callback "não
+  aplicáveis" na rodada 1).
 ---
 
 ## Não são defeitos (registrado para não reabrir)

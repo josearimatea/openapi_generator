@@ -577,8 +577,9 @@ def _document_yaml(document: Dict[str, Any]) -> str:
     report finding nothing wrong there, which is worse than reporting that it
     could not look.
     """
+    from openapi_generator.utils.review_view import review_view
     try:
-        return yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+        return yaml.safe_dump(review_view(document), sort_keys=False, allow_unicode=True)
     except Exception as e:
         logger.warning(f"Reflector → could not serialise the document: {e}")
         return "(the document could not be serialised)"
@@ -798,12 +799,15 @@ def _without_known_errors(problems: List[Dict[str, Any]], entries: List[Dict[str
     there would only ask the Validator for a fix it drops anyway, and keep the
     round from ending clean (P41).
     """
-    if not entries:
-        return problems
     from openapi_generator.utils.known_errors import corrects
+    from openapi_generator.utils.review_view import is_generator_record
     kept = []
     for problem in problems:
-        entry = corrects(entries, problem.get("where") or "")
+        if is_generator_record(problem.get("where") or ""):
+            logger.info(f"Reflector → {stage} problem at {problem.get('where')} dropped: "
+                        "the generator's record is not reviewed")
+            continue
+        entry = corrects(entries or [], problem.get("where") or "")
         if entry:
             logger.info(f"Reflector → {stage} problem at {problem.get('where')} dropped: "
                         f"known error {entry} corrects it")

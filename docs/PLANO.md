@@ -236,13 +236,13 @@ YAML oficial do workspace tem `4XX` para comparar; os oficiais têm `'200'`/`'20
 
 ## Passo 7 — O que a geração de 13/dez mostrou (P41–P44)
 
-**Estado (14/dez):**
-- **P41:** os consertos de contexto estão feitos e testados, sem commit (PROBLEMS, P41).
-  A marca dos erros conhecidos no bloco de regras (item 1.5) foi feita. Falta a medição
-  completa (item 1.6).
+**Estado (14/dez, fim):**
+- **P41:** os consertos estão feitos, testados e medidos numa geração com análise
+  (itens 1.5 a 1.10). As oscilações antigas não voltaram. A revisão ainda não convergiu, por
+  causa do P44.
 - **P42:** fechado como erro conhecido e aceito.
-- **P43:** feito.
-- **P44:** aceito.
+- **P43:** feito e visto numa execução real.
+- **P44:** aceito, com cuidado. Aconteceu numa geração completa.
 
 **Estado (13/dez, noite):** P41 investigado com uma sonda. O `operationId` foi consertado (b2),
 e o resto do P41 está no item 1. P42 segue sem causa conhecida. P43 foi feito.
@@ -280,7 +280,19 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
      5. **Feito (14/dez):** marcar no bloco de regras as regras que um erro conhecido corrige, com o
         texto da correção, para todos os nós. Sem isso, o Validator, que agora lê a regra 34,
         pode pôr `value` no `required` por um caminho que o filtro não pega.
-     6. **A fazer:** medir numa geração completa com a análise (custa LLM, pedir o ok).
+     6. **Geração completa de 14/dez:** convergiu, mas acrescentou `4XX`/`5XX` às quatro
+        operações. O Reflector revisou o registro `x-ai-generation`, e o Validator desfez a
+        decisão do P27. Detalhes no PROBLEMS, P41.
+     7. **Feito (14/dez):** a revisão não lê o `x-ai-generation`, e as regras deixadas de fora
+        pela escolha das respostas de erro levam a decisão no bloco de regras.
+     8. **Feito (14/dez):** nova geração completa (16:42). Ela convergiu, sem `4XX`/`5XX`, mas
+        o `required` do `Resource` oscilou: a correção o pôs na raiz, e a rodada seguinte o tirou.
+     9. **Feito (14/dez):** a convenção do membro `object` do `oneOf`/`anyOf` foi para o guia de
+        `schema_property`, que todos os nós recebem, e uma garantia em código desfaz a correção
+        que monta mal uma composição. Testado sem LLM: 246 testes.
+     10. **Feito (14/dez):** geração das 16:57 e análise. O erro do `Resource` não voltou, e a
+         análise deu 205/205 e 232/232, com 0 errados. A revisão não convergiu por causa do P44.
+         Foi uma geração e uma análise.
 2. **P42, `disputed` dentro da operação — fechado (14/dez) como erro conhecido e aceito,
    por decisão do usuário.** Resolve-se sozinho: o Assembler tira o campo. A sonda não o
    reproduziu. O texto abaixo fica como histórico. Causa desconhecida. Não se sabe
@@ -294,6 +306,10 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
 4. **P44, media types `vnd.3gpp.…` — aceito (14/dez), por decisão do usuário.** A TS 28.532
    se contradiz entre o texto e a tabela, e o Reflector às vezes segue o texto contra a regra
    do banco. É raro, mas pode tirar media types do documento (sonda com1). Fica só registrado.
+   **Atualização (14/dez):** aconteceu na geração das 16:57. Os media types saíram por uma
+   rodada e voltaram na seguinte, e a revisão não convergiu. Continua aceito, por decisão do
+   usuário, mas com cuidado: já aconteceu algumas vezes, e pode ser preciso resolver no futuro.
+   O caminho, se for resolver, está no PROBLEMS, P44.
 
 ## Passo 3 — A errata do generator (P28)
 

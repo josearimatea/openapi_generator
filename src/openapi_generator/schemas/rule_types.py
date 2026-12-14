@@ -138,7 +138,12 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
             "(present only for some values of another property) describes the "
             "property; it does not ask for the schema to be restructured. Only a "
             "rule whose openapi_field is allOf, oneOf or anyOf makes a schema a "
-            "composition."
+            "composition. When the schema's oneOf or anyOf rule lists a single "
+            "`object` member, the rules addressed to the schema itself "
+            "(properties.<name>, required, additionalProperties) are the content of "
+            "that object member and are written inside it, never beside the "
+            "composition: beside it, they would bind every alternative, and the "
+            "members that are not that object would fail them."
         ),
     ),
     "callback": RuleTypeSpec(

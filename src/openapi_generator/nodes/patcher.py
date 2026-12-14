@@ -196,6 +196,11 @@ def _build_rules_block(
     if not indices:
         return "(no rules attached to this operation)", buckets
 
+    # Error-response rules the document leaves out by decision (P27): a pure
+    # function of the rules, so every node sees the same choice the Planner made.
+    from openapi_generator.utils.error_responses import select_error_responses
+    left_out = select_error_responses(rules)
+
     lines: List[str] = []
     for i in indices:
         if not 0 <= i < len(rules):
@@ -222,6 +227,11 @@ def _build_rules_block(
         correction = rule_correction(known_errors or [], r)
         if correction:
             entry.append(f"      correction : {correction}")
+        if i in left_out:
+            entry.append(
+                f"      decision   : LEFT OUT BY THE GENERATOR ({left_out[i]['case']}): "
+                f"{left_out[i]['reason']}. Do not write this response and do not ask "
+                "for it (PROBLEMS P27).")
         gap = (gaps or {}).get(i)
         if gap:
             undefined = ", ".join(gap["types"]) or "its target"
@@ -892,6 +902,7 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     from openapi_generator.nodes.reflector import document_rag_context
     from openapi_generator.prompts.patcher_prompts import patcher_correction_prompt
     from openapi_generator.schemas.operation import PatcherCorrectionEdits
+    from openapi_generator.utils.review_view import review_view
 
     document = state.get("final_openapi") or {}
     fixes = state.get("validation_errors") or []
@@ -923,7 +934,8 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
             PatcherCorrectionEdits, method="function_calling"
         )
         corrected: PatcherCorrectionEdits = invoke_structured(chain, {
-            "document_yaml": yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
+            "document_yaml": yaml.safe_dump(review_view(document), sort_keys=False,
+                                            allow_unicode=True),
             "fixes": fixes_block,
             "applicable_rules": rules_block,
             "rule_type_guide": rule_type_guide,
@@ -976,6 +988,28 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     ):
         parent.pop(key)
         logger.info(f"Patcher → removed {where}")
+
+    # No edit misassembles a composition (P41). Where the rules make a schema's
+    # own keys the content of its single `object` member, a round that writes
+    # them beside the oneOf/anyOf makes them bind every alternative; the check
+    # that says so used to speak only in the next round, after the edit was in.
+    # Such a schema keeps what it was before the edits.
+    from openapi_generator.utils.composition_check import composition_check
+    rules_bank = state.get("rules_bank") or {}
+    misassembled_before = {p["where"] for p in composition_check(document, rules_bank)[0]}
+    for problem in composition_check(updated, rules_bank)[0]:
+        where = problem["where"]
+        if where in misassembled_before or not where.startswith("components.schemas."):
+            continue
+        name = where[len("components.schemas."):]
+        before = ((document.get("components") or {}).get("schemas") or {}).get(name)
+        schemas = (updated.setdefault("components", {})).setdefault("schemas", {})
+        if before is None:
+            schemas.pop(name, None)
+        else:
+            schemas[name] = copy.deepcopy(before)
+        logger.info(f"Patcher → edits to {where} undone: they misassembled its composition "
+                    "(the schema's own keys beside the oneOf/anyOf)")
 
     # No edit renames an operation: the name was settled when the operation
     # was built, and a renaming round invites the next one to rename it back
