@@ -227,8 +227,9 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | P40 | erros conhecidos do banco num documento à parte, aplicado sempre | feito e conferido (13/dez): aplicado, e o fim registra que o documento segue os 2; falta medir | passo 6.9 |
 | P31 | as specs citadas como contexto da peça; as buscas em duas fontes, como o rulesbank | feito (13/dez), sonda sem LLM; no log, a 32.158 chega ao `MoiChange`, ao GET e ao `servers`; efeito não medido | passo 6.5 |
 | P39 | regra reprovada pelo banco ia ao descarte pela nota, e a nota era lida do campo errado | feito (13/dez); nesta execução nenhuma regra ficou em disputa (todas `validated`), então não foi exercido | passo 6.6 |
-| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto (novo, 13/dez)**, causa desconhecida: investigar a fundo | passo 7.1 |
-| **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **aberto (novo, 13/dez)**, causa desconhecida: investigar a fundo | passo 7.2 |
+| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados, sem commit: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property` (queixa do `from` de 3/10 para 0/10 na bancada); Validator e correção do Patcher com as regras do lugar. Marca dos erros conhecidos no bloco de regras, para todos os nós (14/dez). Uma sonda inteira convergiu. Falta medir numa geração completa. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
+| **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
+| P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido. É raro, mas pode tirar media types do documento | passo 7.4 |
 | P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; ainda não visto numa execução real | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
@@ -785,7 +786,7 @@ sozinha.
 
 ---
 
-## P41–P43 — A geração de 13/dez (13/dez/2026)
+## P41–P44 — A geração de 13/dez e a investigação do laço (13–14/dez/2026)
 
 ### P41 — O laço de correção oscila e não converge
 
@@ -809,6 +810,146 @@ problema confirmado nem de cada correção, só o lugar; sem isso, qualquer caus
 DEBUG, lida rodada a rodada, e o log de 25/nov, que está em DEBUG e teve a mesma troca de
 `operationId`.
 
+**O que a sonda mostrou (13/dez, noite).** Feita com o grafo e o LLM de verdade
+(`tests/investigation/review_loop_provmns.py`), mas com o banco reduzido a 36 regras: o PUT sem
+callbacks, o PATCH, os parâmetros de path, `PatchItem`, `PatchOperation` e `Resource`. Foram 34
+chamadas e US$ 0,087, com o log em DEBUG (`data/outputs/logs/review_loop_provmns_20261213_215008.log`).
+A revisão convergiu em 3 rodadas, sem correção pendente. Não é a execução completa: o
+`PatchItem.from` não foi removido, e o P42 não aconteceu. O que se viu, por nó:
+
+- **Patcher (construção).** O PUT e o PATCH saíram com o mesmo `operationId`
+  (`modifyMOIAttributes`), porque cada peça é escrita sem ver o nome das outras. Daí vem a troca
+  de nomes: nenhuma norma nem regra dá o nome, então cada rodada inventa um diferente, e nada
+  torna um nome inventado melhor que outro.
+- **Patcher (construção), com o contexto disponível.** O schema do `json-patch` saiu como um
+  item, não como lista, e o `additionalProperties` ficou de fora. O contexto para acertar
+  estava lá; o modelo errou mesmo assim, e as rodadas seguintes consertaram.
+- **Reflector.** Acusou "parâmetro de path não herdado" sem que fosse um erro. A parte que ele
+  lê na primeira passada leva só a operação, sem os `parameters` do path, e o prompt não diz
+  que a operação os herda. Também levanta de novo, a cada rodada, o erro conhecido do banco
+  (P40), porque não recebe a lista dos erros conhecidos. O problema do `json-patch` só apareceu
+  na rodada 2: a primeira passada não é exaustiva.
+- **Validator.** Pôs o `additionalProperties` na raiz do `Resource` e, na rodada seguinte, o
+  moveu para dentro do `oneOf[0]`. Foi uma mudança de lugar, não uma reversão. O prompt dele não
+  tem o texto sobre composição que o do Reflector tem.
+
+**O que diz a norma sobre o nome (13/dez).**
+
+- O OpenAPI 3.0.1 deixa o `operationId` opcional e exige só que ele seja único. Para o nome, só
+  recomenda seguir as convenções de programação.
+- Nenhuma especificação da série 28 ou 32 fala de `operationId`, e nenhum dos 20 YAMLs oficiais
+  do workspace o tem. O banco não tem nenhuma regra sobre ele.
+- A única convenção escrita da 3GPP é a da série 29 (TS 29.501 §5.3.18, TS 29.122 §5.2.9.13): a
+  operação "should be assigned an Operation ID", e os exemplos estão em UpperCamelCase
+  (`GetNFInstance`, `UpdateIndSubsc`).
+
+**Decisão (usuário, 13/dez): a opção b2.**
+
+- O Patcher dá o nome uma vez, ao construir a peça.
+- O código o põe em UpperCamelCase e o torna único: quando dois nomes coincidem, acrescenta o
+  método (`ModifyMOIAttributesPut`, `ModifyMOIAttributesPatch`); se ainda coincidirem, as palavras
+  fixas do path.
+- Depois disso, a revisão nunca muda o nome:
+  - o Validator descarta a correção que o aponta;
+  - o Patcher, na correção, põe de volta o nome que uma edição trocou ou apagou;
+  - os prompts do Reflector e do Validator dizem que o nome não é problema.
+
+Código: `utils/operation_ids.py`, usado pelo Assembler, pelo Patcher (correção) e pelo
+Validator. Teste: `tests/unit/test_operation_ids.py`. Feito e testado (13/dez); falta medir
+numa execução real.
+
+**Limitação aceita (usuário, 13/dez): erros com o contexto disponível.** Há erros que o modelo
+comete mesmo com tudo o que precisa no prompt, como o `json-patch` escrito como um item e o
+`additionalProperties` esquecido. Na sonda e na geração de 13/dez, as rodadas seguintes os
+consertaram, e o usuário decidiu deixá-los como limitação conhecida, sem conserto próprio.
+Isso não é garantido: se uma execução esgotar as 3 rodadas antes de consertá-los, eles ficam no
+documento. Não é o mesmo que os "erros conhecidos" do P40, que são do banco e estão em
+`known_errors/*.yaml`.
+
+**Consertos de contexto (13–14/dez).** Todos genéricos, sem commit até o registro:
+
+1. **Reflector: os `parameters` do path** entram na parte de cada operação, junto com os schemas
+   que eles apontam. O prompt ganhou um parágrafo dizendo que a operação herda os parâmetros do
+   path, como diz o OpenAPI.
+2. **Reflector: erros conhecidos.** Os problemas num lugar que um erro conhecido corrige são
+   descartados em código, com o mesmo critério do Validator. *Correção do que estava escrito
+   aqui antes:* o Validator não recebia a lista no prompt; ele também só filtrava em código.
+3. **O item 3 antigo estava com o diagnóstico errado.** Dizia que o Validator tinha movido o
+   `additionalProperties` por falta do texto sobre composição. O log mostra outra coisa. Na
+   rodada 1, o Reflector apontou o lugar errado e o Validator, que não recebia regra nenhuma,
+   não tinha como conferir. Na rodada 2, o campo foi movido para o lugar que a regra 26 indica,
+   e isso estava certo. O conserto que vale é dar as regras ao Validator (item 5).
+4. **Guia dos tipos, `schema_property`** (`schemas/rule_types.py`). Uma regra de
+   `properties.<nome>` se cumpre declarando a propriedade como a regra diz. Uma condição sobre
+   quando a propriedade aparece descreve a propriedade e não pede para reestruturar o schema.
+   Só uma regra cujo `openapi_field` é `allOf`, `oneOf` ou `anyOf` faz do schema uma
+   composição. O guia vai para todo nó que lê regras.
+5. **Validator e correção do Patcher: as regras do lugar.** O Validator não recebia o texto
+   das regras (desde que foi criado, `fead9a5`), e a correção do Patcher não recebia o guia
+   dos tipos. Os dois passam a receber só as regras dos lugares que os problemas ou as
+   correções tocam, com a lógica da primeira passada do Reflector
+   (`reflector.rule_ids_for_places`):
+   - um schema leva as regras dele e as dos schemas que referencia;
+   - um lugar dentro de um callback leva a operação inteira;
+   - outro lugar de uma operação leva as regras dela, do path e dos schemas que ela alcança fora
+     dos callbacks;
+   - o próprio path leva só as regras do path;
+   - o nível do documento (`servers`, `info`) não leva nenhuma regra;
+   - um texto que não é endereço leva todas as regras;
+   - entram também as regras citadas pelo número.
+
+   O guia vai só com os tipos das regras selecionadas. No banco completo, com o documento de
+   13/dez, um problema no `PatchItem` leva 6 regras (antes seriam as 126). A operação PUT leva
+   44, e um lugar nos callbacks do PUT, 84.
+6. **DEBUG.** Cada passada do Reflector registra o texto de cada problema que achou. Antes, o
+   log só tinha as contagens.
+
+**Como se chegou aos consertos 4 e 5 (13–14/dez): sondas e bancadas.** Todas usam o banco
+reduzido a 36 regras e `gpt-5.6-luna` no OpenRouter. Os logs estão em `data/outputs/logs/`.
+
+- **Sondas inteiras com os consertos 1 e 2** (`review_loop_provmns_*`):
+  - com os consertos: 0 de 3 convergiram, e em 3 de 12 revisões o Reflector usou a regra 31
+    contra o `PatchItem.from`;
+  - sem os consertos (código do commit `9143031`): 3 de 3 convergiram, e em 0 de 8 revisões
+    isso aconteceu.
+
+  Duas sondas "sem" rodaram por engano no OpenAI `gpt-4.1-mini`, porque a cópia do código não
+  achou o `.env`. Elas foram descartadas e refeitas.
+- **Bancada da passada do PATCH** (`tests/investigation/reflector_patch_pass.py`). Reproduz só
+  a primeira passada do Reflector sobre o PATCH, num documento construído pelo grafo real.
+  Testou recorte antigo ou novo com prompt antigo ou novo, 10 chamadas por combinação, e
+  custou US$ 0,07. A queixa da regra 31 apareceu em 1 de 10 no código antigo e em 1 de 10 no
+  novo. **Ela já existia antes dos consertos**, e a diferença das sondas era variação. Os
+  consertos fizeram o que se propunham: zeraram as queixas de parâmetro de path e de
+  `operationId`.
+- **Bancada do guia e do Validator** (`tests/investigation/guide_and_validator.py`, US$ 0,066):
+  - a passada do PATCH soltou a queixa do `from` em 3 de 10 chamadas sem a frase no guia, e
+    em **0 de 10** com a frase;
+  - o Validator, recebendo a queixa, continua aceitando-a e reestruturando o schema, o que é
+    esperado, porque o papel dele é não rever. Mas o `op` ficou sem o `$ref` para
+    `PatchOperation` em 7 de 10 correções do código antigo e em **1 de 10** do novo.
+- **Sonda inteira com todos os consertos** (`review_loop_provmns_20261213_234238_guide.log`,
+  US$ 0,061): convergiu em 3 revisões e 2 correções, as duas certas (`json-patch` como array;
+  `additionalProperties` do `Resource` movido para o `oneOf[0]`, como no oficial). No fim, o
+  `PatchItem` ficou igual ao oficial, o PUT com 200, 201, 204 e `default`, e os `operationId`
+  únicos. É uma sonda só, não prova estabilidade.
+
+**Efeito colateral do conserto 5, pendente.** Com as regras em mãos, o Validator leu a regra 34
+("`value` é obrigatório"), que é exatamente o erro conhecido do banco (P40). Em 6 das 10
+correções, ele escreveu `required: [op, path, value]`. O filtro de erros conhecidos só protege
+o lugar `PatchItem.required`. Se a correção reestrutura o schema, o `value` entra no `required`
+de cada alternativa e escapa do filtro. **Conserto proposto:** o bloco de regras marca as
+regras que um erro conhecido corrige, com o texto da correção. A marca casa o lugar de cada
+entrada de `known_errors` com o endereço da regra, e vale para todos os nós. **Feito (14/dez):**
+`known_errors.rule_correction` e uma linha `correction :` no `_build_rules_block`, que todos os
+nós usam (a construção do Patcher, as duas passadas do Reflector, o Validator e a correção).
+No banco completo, ela marca só as regras 90 (`MoiChange.required`) e 114
+(`PatchItem.required`). Os filtros em código continuam como garantia. Não foi testada com LLM.
+
+**Estado.** Aberto em parte. Os consertos estão feitos e testados, os 235 testes passam e as
+bancadas mostram efeito. A marca dos erros conhecidos foi feita em 14/dez. Falta medir numa
+geração completa com a análise.
+
 ### P42 — O Patcher escreve `disputed` dentro da operação
 
 **O que acontece.** Na peça PUT, as duas tentativas devolveram o campo `disputed` **dentro** da
@@ -823,6 +964,12 @@ se sabe por que o modelo o pôs dentro da operação, por que só no PUT, nem po
 regra em disputa; o log em INFO não guarda o que o modelo recebeu e devolveu.
 
 **A fazer: investigar a fundo**, antes de qualquer conserto (PLANO, passo 7.2).
+
+**Fechado (14/dez) como erro conhecido e aceito, por decisão do usuário.** O problema se
+resolve sozinho: a checagem de forma acusa, e o Assembler tira o campo. Custa uma chamada a
+mais e não muda o documento. Não aconteceu em nenhuma das sondas de 13/dez. A causa continua
+desconhecida. Se voltar a aparecer com frequência, ou se algum dia o campo chegar ao documento,
+ele reabre.
 
 ### P43 — O custo gravado no YAML não inclui o fim da execução
 
@@ -848,6 +995,26 @@ tokens (o OpenRouter traz em todas). Teste: `tests/unit/test_run_total.py` (uma 
 última gravação entra no total do arquivo e do log). Ainda não visto numa execução real; os
 custos de 24/nov, 25/nov e 13/dez continuam mínimos, porque foram gravados antes.
 
+
+### P44 — O Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto
+
+**O que acontece.** Em 2 de 40 chamadas da bancada do PATCH (13/dez), incluindo uma com o
+código antigo, e numa sonda inteira (com1), o Reflector acusou que
+`application/3gpp-merge-patch+json` e `application/3gpp-json-patch+json` deveriam ser
+`application/vnd.3gpp.merge-patch+json` e `application/vnd.3gpp.json-patch+json`.
+
+**De onde vem.** A TS 28.532 se contradiz. O texto das cláusulas (linhas 5186 a 5322 de
+`28532-i20.md`) escreve `vnd.3gpp.…`, citando a TS 32.158. A tabela (linhas 5823 a 5829)
+escreve `3gpp-…`. O banco seguiu a tabela, e o oficial também. Quando o Reflector se apoia no
+texto, ele contradiz a regra do banco, que pela precedência deveria vencer.
+
+**Pode sair errado.** É raro, mas não é inofensivo. Na sonda com1, o documento final perdeu
+os dois media types `3gpp-…` e ficou só com `merge-patch+json` e `json-patch+json`.
+
+**Aceito (14/dez), por decisão do usuário**, como erro conhecido. Se aparecer numa geração
+completa, o caminho é genérico: uma frase dizendo que o texto da especificação não derruba
+uma regra do banco que ele contradiz (a precedência já diz isso, mas o Reflector às vezes
+ignora).
 ---
 
 ## Não são defeitos (registrado para não reabrir)

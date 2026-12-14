@@ -64,6 +64,8 @@ was built from. In particular, these are NOT problems:
   - a schema nothing references, which a specification may declare on purpose;
   - a request body's `required` field, written or not: code sets it, and
     OpenAPI makes it optional;
+  - the name of an `operationId`: code settles every one, unique and in
+    UpperCamelCase, and no edit can change it;
   - anything you would merely word differently;
   - a construct placed somewhere the specification allows, even if you would
     have put it elsewhere. `required` inside an `allOf` member and `required`
@@ -81,6 +83,11 @@ members declare, so those properties are NOT repeated among its own — a schema
 composing a notification header already has that header's fields, and listing
 one again would redeclare it, not document it. Never report an inherited
 property as missing, and never ask for one to be added.
+
+PATH PARAMETERS. Parameters declared on a path, beside its operations, apply to
+every operation under that path (OpenAPI 3.0, Path Item Object); an operation
+does not repeat them, and redeclares one only to override it. Never report a
+path parameter as missing from an operation when the path declares it.
 
 EVERY PROBLEM NEEDS EVIDENCE. Before reporting anything, point to the rule it
 contradicts or the passage of the OpenAPI reference it violates. If you cannot

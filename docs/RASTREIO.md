@@ -1491,3 +1491,88 @@ documento de novo com o total do pipeline inteiro. Para o P41 e o P42, cuja caus
 o plano deixou de propor conserto e passou a dizer "investigar a fundo". Nesse ponto houve um
 erro na conversa: comparei os US$ 0,175 de hoje com os US$ 0,214 que atribuí a 25/nov, mas esse
 é o custo de 24/nov; o de 25/nov foi US$ 0,149, então a execução de hoje custou um pouco mais.
+
+## 13/dez/2026 (noite) — a análise, a sonda do laço e o nome das operações
+
+A análise do YAML de 13/dez (`judge_openapi`, 38 chamadas, US$ 0,19) deu:
+- 205 de 205 itens do oficial reproduzidos certos;
+- 227 de 227 itens do gerado certos;
+- nenhum errado, faltando ou extra errado.
+
+O usuário perguntou por que ela não pegou o P41 e o P42. É porque os dois são do processo, não
+do documento: a análise lê só o YAML final, e no YAML final os dois já tinham sido desfeitos.
+O `Resource` com os 19 NRMs saiu certo pela errata do usuário no rulesbank, que chega aqui pelas
+regras do banco. Os 100% medem, juntos, o banco, a errata e o generator.
+
+Para o P41, o usuário recusou um teste com o Validator falso: tem que ser o Validator de
+verdade, com LLM e prompts, só com as seções que interessam. Pediu então que eu olhasse os testes
+do rulesbank que fazem isso. Eu construí e rodei a sonda sem que ele pedisse. Ele reclamou, e
+mandou mantê-la. O que ela mostrou está no PROBLEMS, P41:
+- o nome repetido veio da construção;
+- o Reflector não recebe os parâmetros do path nem os erros conhecidos;
+- o Validator não recebe o texto sobre composição;
+- alguns erros acontecem mesmo com o contexto à mão.
+
+Sobre o nome das operações, conferi o que a norma diz:
+- o OpenAPI exige só que o nome seja único;
+- a série 28 não fala dele, e os oficiais não o têm;
+- só a série 29 dá uma convenção, UpperCamelCase.
+
+Então nada permite descobrir o nome "certo", e uma revisão que o troca nunca converge. O usuário
+escolheu a b2: o Patcher dá o nome uma vez, o código fixa a convenção e a unicidade, e a revisão
+não o toca mais. Os erros cometidos com o contexto disponível, que as rodadas consertaram, ficam
+como limitação aceita. As três propostas de contexto que falta esperam decisão.
+
+## 13–14/dez/2026 — o laço de correção, do palpite à bancada
+
+Depois da b2, fiz os dois consertos de contexto do Reflector:
+- os parâmetros do path na parte de cada operação;
+- o filtro dos erros conhecidos.
+
+Rodei uma sonda inteira, e ela não convergiu. O PUT e o `PatchItem` saíram com problemas
+novos. Eu disse ao usuário que o banco tinha regras do PUT que se contradiziam. Era falso. A
+TS 28.532 liga o `createMOI` e o `modifyMOIAttributes` ao mesmo PUT, e o banco está certo. O
+erro foi do Reflector, que leu uma regra como se excluísse a outra.
+
+Comparei 3 sondas com os consertos e 3 sem: 0 de 3 convergiram contra 3 de 3. Eu disse que
+os consertos "provavelmente pioraram" a revisão. Duas das sondas "sem" tinham rodado por
+engano em outro provedor e modelo, porque a cópia do código não achou o `.env`, e fizeram
+chamadas na conta OpenAI do usuário até o crédito dela acabar. Foram refeitas.
+
+O usuário perguntou como entender o problema, já que nem lendo os logs eu sabia a causa. A
+resposta foi isolar a chamada. A bancada `reflector_patch_pass.py` constrói o documento uma
+vez com o grafo real, para antes da revisão e chama só a passada do PATCH, 10 vezes por
+variante. Ela mostrou que a queixa da regra 31 contra o `from` aparece em 1 de 10 chamadas com
+o código antigo e em 1 de 10 com o novo. O erro já existia, e o "pioraram" não se confirmou: a
+diferença das sondas era variação.
+
+Pelo texto das queixas, a causa é o Reflector tratar uma condição da regra ("o `from` só
+existe para `copy` e `move`") como algo que o schema deve impor. O usuário perguntou onde
+escrever o conserto para que ele valha sempre para a regra certa. A resposta foi o guia dos
+tipos de regra, no tipo `schema_property`, que chega a todo nó que lê regras.
+
+Também ficou claro que o Validator nunca recebeu o texto das regras, desde que foi criado. Por
+isso, quando aceitava uma queixa inventada, preenchia de cabeça a correção e contradizia
+regras que não tinha visto. Eu tinha ligado nele as 126 regras do banco completo. O usuário
+perguntou por que o prompt cresceria tanto, se o trabalho é feito por partes. A construção é
+feita por partes, mas a revisão não: o Validator e a correção do Patcher recebem a rodada
+inteira numa chamada só. A troca foi dar a eles só as regras dos lugares tocados, com a
+mesma lógica da primeira passada do Reflector, estreitada ao que o lugar pode tocar. Também
+corrigi duas medidas que eu tinha dito: eram 126 regras, não cerca de 200, e o prompt dobrava,
+não triplicava.
+
+Na bancada `guide_and_validator.py`:
+- a frase no guia levou a queixa do `from` de 3/10 para 0/10;
+- com as regras, o `op` sem `$ref` nas correções do Validator caiu de 7/10 para 1/10.
+
+Uma sonda inteira com tudo convergiu, com o `PatchItem` igual ao oficial. É uma sonda só.
+
+A bancada também mostrou um efeito colateral. Com as regras em mãos, o Validator leu a regra
+34, que é o erro conhecido do banco, e pôs `value` no `required` em 6 de 10 correções. O
+conserto foi marcar no bloco de regras as regras que um erro conhecido corrige, com o texto da
+correção, para todos os nós. O usuário pediu e foi feito em 14/dez. No banco completo, a marca
+pega só as duas regras dos erros conhecidos. Ainda não foi testado com LLM.
+
+O usuário fechou o P42 como erro conhecido e aceito, porque se resolve sozinho. Também
+aceitou o P44, a troca de media types que vem de a TS 28.532 se contradizer entre o texto e a
+tabela, com a ressalva escrita de que ele pode tirar media types do documento.

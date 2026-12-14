@@ -15,6 +15,10 @@ Inputs interpolated into the prompt:
     ungrounded         — parts of the document no rule accounts for.
     openapi_reference  — OpenAPI 3.0 passages on the constructs in play, so a
                          fix states the conforming shape rather than a guess.
+    applicable_rules   — the rules the document was built from, so a fix
+                         keeps every rule at the place it touches.
+    rule_type_guide    — what each rule type defines and how it is written,
+                         the same guide the Patcher and the Reflector read.
     shape_errors       — content the shape check kept out of the document, with
                          the content itself, so a fix that puts it back can
                          state it exactly rather than from a description.
@@ -65,12 +69,19 @@ problem asks for something that content held, write an 'add' that puts it where
 OpenAPI places it, copying it from that list exactly as it was; never at the
 place it was found. Content no confirmed problem asks for stays out.
 
-Two kinds of fix are never written, whatever a problem says:
+Three kinds of fix are never written, whatever a problem says:
   - one about a request body's `required` field: code sets it when each piece
     is written, and OpenAPI makes it optional;
+  - one about an `operationId`: code names every operation once, unique and
+    in UpperCamelCase, and puts back any name an edit changes;
   - one about how the YAML is written — quoting a key such as `4XX`, key
     order, indentation. The document is a data structure, and the code that
     writes it out decides those; an edit cannot change them.
+
+A fix rewrites a place, and every rule at that place still applies after it.
+Write each instruction so the place it touches keeps following all the rules
+below that address it — not only the one the problem names. The rules are
+there for writing fixes, not for reviewing the document again.
 
 Return no fixes when the confirmed problems call for none. An empty list ends
 the corrections, which is the right outcome for a sound document.
@@ -94,6 +105,13 @@ REVIEWER'S SUMMARY:
 
 CONTENT KEPT OUT OF THE DOCUMENT — where it was found, why, and what it was:
 {shape_errors}
+
+THE RULES THE DOCUMENT WAS BUILT FROM — the 3GPP requirements behind it, for
+writing what a fix asks for:
+{applicable_rules}
+
+RULE TYPES — what each rule type defines and how it is written:
+{rule_type_guide}
 
 OPENAPI 3.0 REFERENCE (may be empty):
 {openapi_reference}

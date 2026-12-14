@@ -382,6 +382,9 @@ THE RULES THE DOCUMENT WAS BUILT FROM — the 3GPP requirements behind it, for
 writing what a fix asks for:
 {applicable_rules}
 
+RULE TYPES — what each rule type defines and how it is written:
+{rule_type_guide}
+
 OPENAPI 3.0 REFERENCE — excerpts of the OpenAPI specification itself (may be
 empty):
 {openapi_reference}

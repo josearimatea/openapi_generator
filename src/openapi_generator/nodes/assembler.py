@@ -352,6 +352,13 @@ def assembler_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             f"+{len((frag_components.get('schemas') or {}))} schema(s)"
         )
 
+    # Each operationId in the convention and unique, once the piece is in
+    # (P41): two methods named after one operation of the specification each
+    # get their method appended.
+    from openapi_generator.utils.operation_ids import settle_operation_ids
+    for where, before, after in settle_operation_ids(final_openapi):
+        logger.info(f"Assembler → operationId at {where}: {before} -> {after}")
+
     # Every piece in: the bank's known errors are corrected before the review
     # reads the document (P40).
     if current_idx + 1 >= len(plan) and state.get("known_errors"):

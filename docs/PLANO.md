@@ -234,9 +234,19 @@ toda chave de `responses` que é código ou faixa; o estado guarda as chaves com
 YAML oficial do workspace tem `4XX` para comparar; os oficiais têm `'200'`/`'204'` com aspas e
 `default` sem, e é o que o escritor segue. Teste: `tests/unit/test_status_code_quoting.py`.
 
-## Passo 7 — O que a geração de 13/dez mostrou (P41–P43)
+## Passo 7 — O que a geração de 13/dez mostrou (P41–P44)
 
-**Estado (13/dez):** registrado, nada feito. P41 e P42 **precisam ser investigados a fundo**:
+**Estado (14/dez):**
+- **P41:** os consertos de contexto estão feitos e testados, sem commit (PROBLEMS, P41).
+  A marca dos erros conhecidos no bloco de regras (item 1.5) foi feita. Falta a medição
+  completa (item 1.6).
+- **P42:** fechado como erro conhecido e aceito.
+- **P43:** feito.
+- **P44:** aceito.
+
+**Estado (13/dez, noite):** P41 investigado com uma sonda. O `operationId` foi consertado (b2),
+e o resto do P41 está no item 1. P42 segue sem causa conhecida. P43 foi feito.
+**Estado (13/dez, antes):** registrado, nada feito. P41 e P42 **precisam ser investigados a fundo**:
 a causa de nenhum dos dois é conhecida, e por isso não há conserto planejado para eles — só a
 investigação. Conserto se decide depois de achar a causa, com o usuário. Só o P43 tinha causa
 confirmada (no código e nos três logs), e foi consertado em 13/dez.
@@ -247,7 +257,33 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
    em DEBUG (custa LLM; pode ser a mesma que for medida), lendo rodada a rodada o que a revisão
    confirmou e o que o Validator pediu no `PatchItem.from`, nos `operationId` e no schema
    `json-patch`; e pelo log de 25/nov, que está em DEBUG e teve a mesma troca de `operationId`.
-2. **P42, `disputed` dentro da operação — investigar a fundo.** Causa desconhecida. Não se sabe
+   **Atualização (13/dez, noite).** A investigação foi feita com uma sonda: o grafo real com
+   o banco reduzido a 36 regras, 34 chamadas e US$ 0,087, em DEBUG. As causas estão no
+   PROBLEMS, P41.
+   - **`operationId`: decidido e feito (b2).** O Patcher dá o nome uma vez. O código o põe em
+     UpperCamelCase e o torna único, acrescentando o método quando dois nomes coincidem. A
+     revisão nunca mais o muda. Falta medir numa execução real.
+   - **Erros cometidos com o contexto disponível** (o `json-patch` como um item, o
+     `additionalProperties` esquecido): aceitos como limitação, porque as rodadas seguintes os
+     consertaram.
+   - **Contexto que falta: decidido e feito (13–14/dez).** As sondas e as bancadas que levaram
+     a cada conserto estão no PROBLEMS, P41.
+     1. Reflector: os `parameters` do path na parte de cada operação, e o parágrafo sobre
+        herança. Feito.
+     2. Reflector: os problemas num lugar que um erro conhecido corrige são descartados em
+        código. Feito.
+     3. Frase no guia de `schema_property`: uma condição sobre quando uma propriedade aparece
+        não pede para reestruturar o schema. Feito. Na bancada, a queixa do `from` caiu de
+        3/10 para 0/10.
+     4. Validator e correção do Patcher: só as regras dos lugares tocados e o guia dos tipos
+        delas. Feito. Na bancada, o `op` sem `$ref` nas correções caiu de 7/10 para 1/10.
+     5. **Feito (14/dez):** marcar no bloco de regras as regras que um erro conhecido corrige, com o
+        texto da correção, para todos os nós. Sem isso, o Validator, que agora lê a regra 34,
+        pode pôr `value` no `required` por um caminho que o filtro não pega.
+     6. **A fazer:** medir numa geração completa com a análise (custa LLM, pedir o ok).
+2. **P42, `disputed` dentro da operação — fechado (14/dez) como erro conhecido e aceito,
+   por decisão do usuário.** Resolve-se sozinho: o Assembler tira o campo. A sonda não o
+   reproduziu. O texto abaixo fica como histórico. Causa desconhecida. Não se sabe
    por que o modelo pôs o campo dentro da operação, por que só no PUT, nem por que numa peça sem
    regra em disputa. A investigação começa pelo que o modelo recebeu e devolveu nessa peça (o
    log em DEBUG guarda isso) e pelo uso do campo no prompt e no schema da resposta.
@@ -255,6 +291,9 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
    gravação do YAML grava o custo, e a revisão final roda depois da última gravação. O
    `finish_node` grava o documento de novo com o total do pipeline inteiro, e o log ganha
    `Finish → run total: …`. Teste: `tests/unit/test_run_total.py`.
+4. **P44, media types `vnd.3gpp.…` — aceito (14/dez), por decisão do usuário.** A TS 28.532
+   se contradiz entre o texto e a tabela, e o Reflector às vezes segue o texto contra a regra
+   do banco. É raro, mas pode tirar media types do documento (sonda com1). Fica só registrado.
 
 ## Passo 3 — A errata do generator (P28)
 
@@ -304,6 +343,28 @@ Sem ordem fixa; nenhum tem efeito medido na execução de 25/nov.
 - **P31, o resto do contexto:** o Planner (Pass 1, Phase A) e as passadas do Reflector sobre o
   documento inteiro ainda buscam a spec por similaridade; trocar pela cláusula de origem das
   regras, como no Patcher, se aparecer efeito.
+- **YAML legado como contexto — só aqui, não no rulesbank (decisão do usuário, 13/dez).** O
+  generator tem de aceitar o YAML de uma versão anterior do documento (ex.: o Rel-17 ao gerar o
+  Rel-18) como contexto. Isso é feito **somente aqui**: o banco é extraído da spec, e o legado
+  não tem lugar nele; quem escreve o YAML é quem aproveita como algo foi modelado antes.
+  - **O que existe aqui (conferido em 13/dez):** `--legacy-openapi` no `main.py`. O Loader
+    parte de uma cópia do legado em vez do esqueleto vazio; o Planner, Pass 1, decide por
+    operação do legado `keep`/`update`/`discard`; a precedência (`prompts/precedence.py`) põe o
+    legado abaixo do banco e da spec; `utils/reference_gaps.py` conta como definido um schema
+    que o legado já tem. **Nunca rodado numa execução real:** os 3 logs de execução guardados
+    (24/nov, 25/nov, 13/dez) são todos sem legado, e o P21 está latente por isso.
+  - **A decidir antes de fazer:** hoje o legado é a **base** do documento (o ponto de partida),
+    não só contexto; se fica assim, ou se passa a ser contexto lido pelos nós, é escolha do
+    usuário. E como medir: com `data/inputs/legacy/ProvMnS/rel_17_TS28532_ProvMnS.yaml` como
+    legado. O `rel_18_…` da mesma pasta é o próprio alvo e nunca entra como legado (copiaria a
+    resposta).
+  - **No rulesbank (conferido em 13/dez, nada mudado lá):** `--legacy-yaml` está implementado.
+    O Reader carrega o arquivo em `legacy_yaml_context`, cortado em `LEGACY_YAML_MAX_CHARS =
+    8000`; o `LEGACY_YAML_BLOCK` (`prompts/user_context.py`) entra nos prompts do Planner, da
+    análise de seção, do Extractor, do Reflector e do Validator, abaixo da errata e da spec; há
+    testes (`tests/unit/test_user_context.py`). Nenhum log de execução de lá mostra o legado
+    carregado. Pela decisão acima, isso sai de lá; a retirada é trabalho do rulesbank, a
+    registrar e fazer naquele repositório.
 - **P21:** regra de operação anexada pela Phase A a uma operação `keep`/`discard` (só com
   legado).
 - **P8 e P9:** duas checagens determinísticas, como guarda (não houve erro desses em 25/nov).

@@ -113,6 +113,17 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         retriever=None,
     )
 
+    # The rules of the places the problems touch, and the guide to their types:
+    # the ones the Reflector read for those parts. A fix written without them
+    # fills what it rewrites from nothing, and contradicts rules it never saw
+    # (P41).
+    from openapi_generator.nodes.reflector import rules_for_places
+    rules_block, rule_type_guide = rules_for_places(
+        state, document,
+        [p.get("where") or "" for p in problems],
+        [p.get("problem") or "" for p in problems],
+        reflection.get("unapplied_rule_ids") or [], "Validator")
+
     try:
         chain = validator_prompt | llm.with_structured_output(
             ValidatorVerdict, method="function_calling"
@@ -123,6 +134,8 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             "unapplied_rules": _format_list(reflection.get("unapplied_rule_ids") or []),
             "ungrounded": _format_list(reflection.get("ungrounded") or []),
             "reflector_summary": reflection.get("summary") or "(none)",
+            "applicable_rules": rules_block,
+            "rule_type_guide": rule_type_guide,
             "openapi_reference": reference or "(no OpenAPI reference)",
             "shape_errors": _format_shape_errors(reflection.get("shape_errors") or []),
         }, "Validator")
@@ -140,12 +153,16 @@ def validator_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
 
     # A place a known error of the bank corrects is not asked back (P40): the
     # entry holds the decision, with its evidence.
+    # An operationId is settled by code when the operation is built (P41).
     from openapi_generator.utils.known_errors import corrects
+    from openapi_generator.utils.operation_ids import is_operation_id_place
     fixes = []
     for fix in verdict.fixes:
         entry = corrects(state.get("known_errors") or [], fix.where)
         if entry:
             logger.info(f"Validator → fix at {fix.where} dropped: known error {entry} corrects it")
+        elif is_operation_id_place(fix.where):
+            logger.info(f"Validator → fix at {fix.where} dropped: the operationId is settled by code")
         else:
             fixes.append(fix)
     verdict.fixes = fixes

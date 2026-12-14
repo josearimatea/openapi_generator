@@ -113,3 +113,40 @@ def test_the_validator_does_not_ask_a_corrected_place_back():
 def test_the_finish_node_checks_the_document_follows_every_entry(caplog):
     finish_node({"final_openapi": _doc(["op", "path", "value"]), "known_errors": [ENTRY]})
     assert "does not follow known error(s)" in caplog.text
+
+
+# ── The rules block carries the correction next to the rule (P41) ────────
+
+RULE_REQUIRED = {"rule_type": "schema_property", "rule_text": "op, path and value are mandatory.",
+                 "openapi_mapping": {"openapi_object": "components/schemas/PatchItem",
+                                     "openapi_field": "required",
+                                     "openapi_value": "[op, path, value]"}}
+RULE_FROM = {"rule_type": "schema_property", "rule_text": "from is a string.",
+             "openapi_mapping": {"openapi_object": "components/schemas/PatchItem",
+                                 "openapi_field": "properties.from", "openapi_value": "string"}}
+
+
+def test_the_rule_a_known_error_corrects_is_marked_and_no_other():
+    assert known.rule_correction([ENTRY], RULE_REQUIRED).startswith(
+        "KNOWN ERROR OF THE RULES BANK (patchitem-required-value)")
+    assert known.rule_correction([ENTRY], RULE_FROM) is None
+    assert known.rule_correction([], RULE_REQUIRED) is None
+
+
+def test_the_rules_block_shows_the_correction():
+    from openapi_generator.nodes.patcher import _build_rules_block
+    block, _ = _build_rules_block([RULE_REQUIRED, RULE_FROM], [0, 1], {}, [ENTRY])
+    assert block.count("correction : KNOWN ERROR") == 1
+    assert "`value` does not belong in this list" in block
+
+
+def test_the_validator_reads_the_correction():
+    verdict = ValidatorVerdict(fixes=[])
+    llm = FakeLLM(verdict)
+    validator.validator_node({
+        "final_openapi": _doc(["op", "path"]), "known_errors": [ENTRY],
+        "rules_bank": {"rules": [RULE_REQUIRED]},
+        "operations_plan": [{"kind": "schema", "name": "PatchItem", "source_rule_ids": [0]}],
+        "fragment_reflection": {"problems": [{"where": "components.schemas.PatchItem",
+                                              "problem": "x"}]}}, llm=llm)
+    assert "KNOWN ERROR OF THE RULES BANK (patchitem-required-value)" in llm.prompts[0]

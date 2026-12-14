@@ -216,6 +216,7 @@ def _format_rules(
     rules: List[Dict[str, Any]],
     plan: List[Dict[str, Any]],
     gaps: Optional[Dict[int, Dict[str, Any]]] = None,
+    known_errors: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """The rules behind the document, grouped by the piece that received them.
 
@@ -232,7 +233,7 @@ def _format_rules(
     for op in plan:
         lines.append(f"  {piece_label(op)}")
         rule_ids = [rid for rid in (op.get("source_rule_ids") or []) if 0 <= rid < len(rules)]
-        block, _ = _build_rules_block(rules, rule_ids, gaps)
+        block, _ = _build_rules_block(rules, rule_ids, gaps, known_errors)
         lines.extend(f"  {line}" for line in block.splitlines())
     return "\n".join(lines)
 
@@ -306,6 +307,142 @@ def _operation_rule_ids(
     return ids
 
 
+def _schemas_reached_from(document: Dict[str, Any], names: List[str]) -> List[str]:
+    """The schemas named and every schema they reach, following $ref transitively."""
+    schemas = (document.get("components") or {}).get("schemas") or {}
+    found: List[str] = []
+    pending = list(names)
+    while pending:
+        name = pending.pop()
+        if name in found or name not in schemas:
+            continue
+        found.append(name)
+        pending.extend(n for _, node in _walk(schemas[name]) for n in [_local_ref_name(node)] if n)
+    return found
+
+
+_CITED_RULES = re.compile(r"\brules?\s*((?:\[?\d+\]?(?:\s*(?:,|and|&|or)\s*)?)+)", re.I)
+
+
+def _cited_rule_ids(text: str) -> List[int]:
+    """The rule numbers a text cites: "rule 31", "rules 4 and 5", "rule [14]"."""
+    return [int(n) for group in _CITED_RULES.findall(text or "") for n in re.findall(r"\d+", group)]
+
+
+_DOCUMENT_LEVEL = ("openapi", "info", "servers", "tags", "security", "externalDocs")
+
+
+def rule_ids_for_places(
+    plan: List[Dict[str, Any]], document: Dict[str, Any], places: List[str],
+    cited: List[int], count: int,
+) -> Tuple[List[int], List[str]]:
+    """The rules behind the places a round of fixes touches (P41).
+
+    The rules the Reflector's first pass gave the part each place belongs to,
+    narrowed to what the place can touch:
+      - a schema: its own rules and those of the schemas it reaches;
+      - inside an operation's callback: the operation's rules, callbacks
+        included, as the Reflector's part holds them;
+      - elsewhere in an operation: its own rules, its path's, and those of the
+        schemas it reaches outside its callbacks;
+      - the path itself (its parameters): the path's rules;
+      - the document's top level (servers, info...): no rule addresses it.
+    Rules cited by number come along. A place that is no address at all is
+    returned apart, so the caller can fall back to every rule.
+    """
+    paths = sorted((document.get("paths") or {}).keys(), key=len, reverse=True)
+    ids: List[int] = []
+    unplaced: List[str] = []
+
+    def add(new: List[int]) -> None:
+        ids.extend(i for i in new if 0 <= i < count and i not in ids)
+
+    def schema_rules(names: List[str]) -> List[int]:
+        reached = set(_schemas_reached_from(document, names)) | set(names)
+        return [rid for item in plan if (item.get("kind") or "operation") == "schema"
+                and item.get("name") in reached for rid in (item.get("source_rule_ids") or [])]
+
+    def path_rules(path: str) -> List[int]:
+        return [rid for item in plan if item.get("kind") == "path" and item.get("path") == path
+                for rid in (item.get("source_rule_ids") or [])]
+
+    for raw in places:
+        # A place may name more than one address ("paths.a.put.x and paths.a.patch.x").
+        tokens = [t.strip(" '\",;()") for t in (raw or "").split()]
+        addresses = [a for a in tokens if a.startswith(("paths.", "components."))]
+        placed = False
+        if not addresses and tokens and tokens[0].split(".")[0] in _DOCUMENT_LEVEL:
+            placed = True          # no rule addresses the top level
+        for where in addresses:
+            if where.startswith("components.schemas."):
+                name = where[len("components.schemas."):].split(".")[0].split("[")[0]
+                add(schema_rules([name]))
+                placed = True
+                continue
+            path = next((p for p in paths if where == f"paths.{p}"
+                         or where.startswith(f"paths.{p}.")), None)
+            if path is None:
+                continue
+            rest = where[len(f"paths.{path}"):].lstrip(".")
+            method = rest.split(".")[0].lower() if rest else ""
+            op = next((o for o in plan if (o.get("kind") or "operation") == "operation"
+                       and o.get("path") == path
+                       and (o.get("method") or "").lower() == method), None)
+            if method in _HTTP_METHODS and op is not None:
+                if rest.split(".")[1:2] == ["callbacks"]:
+                    add(_operation_rule_ids(plan, op, document, count))
+                else:
+                    operation = dict(((document.get("paths") or {}).get(path) or {})
+                                     .get(method) or {})
+                    operation.pop("callbacks", None)
+                    reached = [n for _, node in _walk(operation)
+                               for n in [_local_ref_name(node)] if n]
+                    add(list(op.get("source_rule_ids") or []))
+                    add(path_rules(path))
+                    add(schema_rules(reached))
+                placed = True
+                continue
+            own = path_rules(path)
+            if own:
+                add(own)
+            else:
+                for item in plan:
+                    if (item.get("kind") or "operation") == "operation" and item.get("path") == path:
+                        add(_operation_rule_ids(plan, item, document, count))
+            placed = True
+        if not placed:
+            unplaced.append(raw)
+    add(cited)
+    return sorted(ids), unplaced
+
+
+def rules_for_places(state: Dict[str, Any], document: Dict[str, Any], places: List[str],
+                     texts: List[str], extra_ids: List[int], node: str) -> Tuple[str, str]:
+    """The rules block and the guide to their types, for the places a round touches.
+
+    Used by the Validator and by the Patcher's correction, so both read the
+    rules the Reflector read for the same parts. When a place belongs to no
+    piece of the plan, every rule of the plan goes, as before (P41).
+    """
+    from openapi_generator.schemas.rule_types import format_for_prompt
+    rules_bank = state.get("rules_bank") or {}
+    rules = rules_bank.get("rules") or []
+    plan = state.get("operations_plan") or []
+    cited = [i for text in texts for i in _cited_rule_ids(text)] + list(extra_ids or [])
+    ids, unplaced = rule_ids_for_places(plan, document, places, cited, len(rules))
+    if unplaced:
+        every = sorted({rid for op in plan for rid in (op.get("source_rule_ids") or [])})
+        logger.info(f"{node} → {len(unplaced)} place(s) belong to no piece "
+                    f"({unplaced[:3]}); every rule of the plan goes")
+        ids = sorted(set(ids) | set(every))
+    logger.info(f"{node} → {len(ids)} of {len(rules)} rule(s) for {len(places)} place(s)")
+    logger.debug(f"{node} → rules {ids}")
+    block, _ = _build_rules_block(rules, ids, declared_incomplete_refs(rules_bank),
+                                  state.get("known_errors"))
+    types = sorted({rules[i].get("rule_type") for i in ids if 0 <= i < len(rules)} - {None})
+    return block, format_for_prompt(types)
+
+
 def _schemas_reached_by(document: Dict[str, Any], path: str, method: str) -> List[str]:
     """Names of the schemas an operation reaches, following $ref transitively."""
     operation = ((document.get("paths") or {}).get(path) or {}).get(method)
@@ -313,7 +450,9 @@ def _schemas_reached_by(document: Dict[str, Any], path: str, method: str) -> Lis
         return []
     schemas = (document.get("components") or {}).get("schemas") or {}
     found: List[str] = []
-    pending = [name for _, node in _walk({"op": operation})
+    # The path's parameters belong to the operation too: it inherits them.
+    path_parameters = ((document.get("paths") or {}).get(path) or {}).get("parameters") or []
+    pending = [name for _, node in _walk({"op": operation, "parameters": path_parameters})
                for name in [_local_ref_name(node)] if name]
     while pending:
         name = pending.pop()
@@ -346,7 +485,14 @@ def _slice_for(document: Dict[str, Any], path: str, method: str) -> str:
     schemas = (document.get("components") or {}).get("schemas") or {}
     wanted = _schemas_reached_by(document, path, method)
 
-    part: Dict[str, Any] = {"paths": {path: {method: operation}}}
+    # The path's own parameters come along: the operation inherits them, and
+    # without them a path parameter looks undeclared (P41).
+    item = (document.get("paths") or {}).get(path) or {}
+    holder: Dict[str, Any] = {}
+    if item.get("parameters"):
+        holder["parameters"] = item["parameters"]
+    holder[method] = operation
+    part: Dict[str, Any] = {"paths": {path: holder}}
     if wanted:
         part["components"] = {"schemas": {n: schemas[n] for n in sorted(wanted)}}
     try:
@@ -636,6 +782,36 @@ def _validity_candidates(document: Dict[str, Any]) -> List[Dict[str, str]]:
     return [p for p in problems if "'#/components/schemas/" not in p["problem"]]
 
 
+def _log_issues(stage: str, issues: List[Dict[str, Any]]) -> None:
+    """Each issue a pass found, in full, at DEBUG: the counts at INFO say how
+    many, and only the text says why a round asked for what it did (P41)."""
+    for issue in issues:
+        logger.debug(f"Reflector → {stage}: [{issue.get('severity', '')}] "
+                     f"{issue.get('where', '')}: {issue.get('problem', '')}")
+
+
+def _without_known_errors(problems: List[Dict[str, Any]], entries: List[Dict[str, Any]],
+                         stage: str) -> List[Dict[str, Any]]:
+    """The problems, less those at a place a known error of the bank corrects.
+
+    The entry holds the decision, with its evidence (P40); a problem raised
+    there would only ask the Validator for a fix it drops anyway, and keep the
+    round from ending clean (P41).
+    """
+    if not entries:
+        return problems
+    from openapi_generator.utils.known_errors import corrects
+    kept = []
+    for problem in problems:
+        entry = corrects(entries, problem.get("where") or "")
+        if entry:
+            logger.info(f"Reflector → {stage} problem at {problem.get('where')} dropped: "
+                        f"known error {entry} corrects it")
+        else:
+            kept.append(problem)
+    return kept
+
+
 def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     document = state.get("final_openapi") or {}
     shape_errors = state.get("shape_errors") or []
@@ -658,6 +834,9 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                   + keyword_property_problems(document, rules_bank)
                   + _serialisation_checks(document, rules_bank.get("rules") or [])
                   + validity + _shape_candidates(shape_errors))
+    known = state.get("known_errors") or []
+    structural = _without_known_errors(structural, known, "structural")
+    _log_issues("structural check", structural)
     if shape_errors:
         logger.info(f"Reflector → {len(shape_errors)} shape error(s) to weigh")
 
@@ -675,7 +854,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
     plan = state.get("operations_plan") or []
     document_yaml = _document_yaml(document)
     gaps = declared_incomplete_refs(state.get("rules_bank") or {})
-    rules_block = _format_rules(rules, plan, gaps)
+    rules_block = _format_rules(rules, plan, gaps, state.get("known_errors"))
 
     # This specification from its own collection, the others from the corpus
     # without it (P31); a plugged retriever, without this spec's annex (P24).
@@ -705,7 +884,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         reviewed_ops.append((path, method))
 
         rule_ids = _operation_rule_ids(plan, op, document, len(rules))
-        op_rules, _ = _build_rules_block(rules, rule_ids, gaps)
+        op_rules, _ = _build_rules_block(rules, rule_ids, gaps, state.get("known_errors"))
         # The context the Patcher retrieved to write this operation; judging it
         # against anything else invites disagreement over nothing.
         kept = op_context.get(f"{method} {path}") or {}
@@ -724,6 +903,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                 or "(no OpenAPI reference)",
             }, "Reflector first pass")
             found = [issue.model_dump() for issue in review.issues]
+            _log_issues(f"{method.upper()} {path}", found)
             first.extend(found)
             if not found:
                 cleared.append(f"{method.upper()} {path}")
@@ -755,6 +935,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                 "openapi_reference": reference or "(no OpenAPI reference)",
             }, "Reflector uncovered pass")
             found = [issue.model_dump() for issue in review.issues]
+            _log_issues("parts no operation covered", found)
             first.extend(found)
             logger.info(
                 f"Reflector → parts no operation covered: "
@@ -763,6 +944,7 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
         except Exception as e:
             logger.error(f"Reflector → pass over uncovered parts failed: {e}", exc_info=True)
 
+    first = _without_known_errors(first, known, "first-pass")
     logger.info(f"Reflector → first pass over {len(plan)} operation(s): {len(first)} issue(s)")
 
     # ── Stage 3 — the document as a whole ───────────────────────────────
@@ -793,7 +975,9 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             "shape_errors": [],
         }
 
-    problems = [issue.model_dump() for issue in final.issues]
+    confirmed = [issue.model_dump() for issue in final.issues]
+    _log_issues("second pass", confirmed)
+    problems = _without_known_errors(confirmed, known, "confirmed")
     errors = sum(1 for p in problems if p.get("severity") == "error")
     logger.info(
         f"Reflector → confirmed {len(problems)} problem(s) "

@@ -176,8 +176,13 @@ def _build_rules_block(
     rules: List[Dict[str, Any]],
     indices: List[int],
     gaps: Optional[Dict[int, Dict[str, Any]]] = None,
+    known_errors: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[str, Dict[str, List[int]]]:
     """Render the applicable rules for the prompt, gated by their bank verdict.
+
+    `known_errors` (utils.known_errors) marks the rules a known error of the
+    bank corrects, with the correction, so every node reads the decision next
+    to the rule it overrides (P40, P41).
 
     `gaps` (utils.bank_gaps.declared_incomplete_refs) marks the rules whose $ref
     the bank declared it never completed: the reference is written as given and
@@ -213,6 +218,10 @@ def _build_rules_block(
         references = _references_line(mapping)
         if references:
             entry.append(f"      references : {references}")
+        from openapi_generator.utils.known_errors import rule_correction
+        correction = rule_correction(known_errors or [], r)
+        if correction:
+            entry.append(f"      correction : {correction}")
         gap = (gaps or {}).get(i)
         if gap:
             undefined = ", ".join(gap["types"]) or "its target"
@@ -660,7 +669,8 @@ def _build_piece(state: dict, llm, retriever) -> Dict[str, Any]:
     rules: List[Dict[str, Any]] = rules_bank.get("rules") or []
     ids = target.get("source_rule_ids") or []
 
-    applicable_rules, buckets = _build_rules_block(rules, ids, declared_incomplete_refs(rules_bank))
+    applicable_rules, buckets = _build_rules_block(rules, ids, declared_incomplete_refs(rules_bank),
+                                                   state.get("known_errors"))
     logger.info(
         f"Patcher → rules for {label}: {len(buckets['ok'])} validated, "
         f"{len(buckets['review'])} disputed (for the model to decide)"
@@ -891,10 +901,14 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
 
     logger.info(f"Patcher → applying {len(fixes)} fix(es), round {iteration + 1}")
 
-    rule_ids = sorted({rid for op in plan for rid in (op.get("source_rule_ids") or [])})
-    rules_block, _ = _build_rules_block(
-        rules, rule_ids, declared_incomplete_refs(state.get("rules_bank") or {})
-    )
+    # The rules of the places the fixes touch, as the Validator read them (P41).
+    from openapi_generator.nodes.reflector import rules_for_places
+    rules_block, rule_type_guide = rules_for_places(
+        state, document,
+        [f.get("ref") or "" for f in fixes],
+        [f.get("instruction") or "" for f in fixes],
+        [rid for f in fixes for rid in (f.get("rule_ids") or []) if isinstance(rid, int)],
+        "Patcher")
     _, reference = document_rag_context(document, rules, plan, retriever=None)
 
     fixes_block = "\n".join(
@@ -912,6 +926,7 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
             "document_yaml": yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
             "fixes": fixes_block,
             "applicable_rules": rules_block,
+            "rule_type_guide": rule_type_guide,
             "openapi_reference": reference or "(no OpenAPI reference)",
         }, "correction pass")
     except Exception as e:
@@ -961,6 +976,15 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
     ):
         parent.pop(key)
         logger.info(f"Patcher → removed {where}")
+
+    # No edit renames an operation: the name was settled when the operation
+    # was built, and a renaming round invites the next one to rename it back
+    # (P41).
+    from openapi_generator.utils.operation_ids import (
+        operation_ids, restore_operation_ids, settle_operation_ids)
+    for where, edited, name in restore_operation_ids(updated, operation_ids(document)):
+        logger.info(f"Patcher → operationId at {where} kept as {name} (an edit made it {edited!r})")
+    settle_operation_ids(updated)
 
     # No edit brings a known error of the bank back (P40).
     if state.get("known_errors"):

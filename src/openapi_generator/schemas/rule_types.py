@@ -132,7 +132,13 @@ RULE_TYPES: Dict[str, RuleTypeSpec] = {
             "whole sits beside `properties`, never inside it: inside, it reads "
             "as a property of that name. A `required` whose list is empty ([]) "
             "states that nothing is required: write no `required` at all, since "
-            "OpenAPI 3.0 needs at least one name in it."
+            "OpenAPI 3.0 needs at least one name in it. A rule for "
+            "properties.<name> is met when that property is declared as the rule "
+            "states. A condition its text gives on when the property appears "
+            "(present only for some values of another property) describes the "
+            "property; it does not ask for the schema to be restructured. Only a "
+            "rule whose openapi_field is allOf, oneOf or anyOf makes a schema a "
+            "composition."
         ),
     ),
     "callback": RuleTypeSpec(

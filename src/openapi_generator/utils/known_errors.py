@@ -173,3 +173,37 @@ def corrects(entries: List[Dict[str, Any]], where: str) -> Optional[str]:
         if place == target or place.startswith(target + ".") or place.startswith(target + "["):
             return entry["id"]
     return None
+
+
+def rule_place(rule: Dict[str, Any]) -> str:
+    """The dotted place a rule addresses: its object, then its field."""
+    mapping = rule.get("openapi_mapping") or {}
+    obj = mapping.get("openapi_object") or ""
+    if obj.startswith("components/"):
+        obj = obj.replace("/", ".")
+    field = mapping.get("openapi_field") or ""
+    return f"{obj}.{field}" if field else obj
+
+
+def rule_correction(entries: List[Dict[str, Any]], rule: Dict[str, Any]) -> Optional[str]:
+    """What a known error says about the place a rule addresses, for the prompt; None if nothing.
+
+    A rule the bank got wrong is still shown, with the decision beside it, so
+    every node writes the place as the decision says rather than as the rule's
+    text says — also when it rewrites the place in another shape (P41).
+    """
+    if not entries:
+        return None
+    entry_id = corrects(entries, rule_place(rule))
+    if entry_id is None:
+        return None
+    entry = next(e for e in entries if e["id"] == entry_id)
+    action, value = entry.get("action"), entry.get("value")
+    what = {
+        "remove_value": f"`{value}` does not belong in this list, in this schema or in any "
+                        f"alternative a rewrite gives it",
+        "remove": "this place is absent",
+        "set": f"this place is {value!r}",
+    }.get(action, f"{action} {value!r}")
+    return (f"KNOWN ERROR OF THE RULES BANK ({entry_id}), decided with evidence: {what}. "
+            "Follow this, not the rule's text.")
