@@ -1611,3 +1611,31 @@ porém, não convergiu. Foi o P44: o Reflector seguiu o texto da TS 28.532 contr
 correção tirou os media types `3gpp-…` e não conseguiu pôr os `vnd.3gpp.…`, e a rodada
 seguinte os devolveu. O usuário manteve o P44 aceito, mas pediu que ficasse registrado com
 cuidado: já aconteceu algumas vezes, e pode ser preciso resolver no futuro.
+
+## 15/dez/2026 — conferir o que foi registrado
+
+Conferindo nos logs o que tinha sido escrito sobre as gerações de 14/dez, apareceram coisas
+que os documentos não diziam. As 10 correções de callback "não aplicáveis" eram queixas
+falsas: o Reflector leu o `$ref` do schema de dentro da resposta como se fosse a resposta. A
+falha da edição, por causa dos colchetes, acabou não fazendo mal. A oscilação do `Resource`
+começou com o Reflector acusando o lugar certo pelo endereço da regra 72. E, na última rodada
+das 16:57, o Validator mandou remover o `CmNotificationTypes`, que a regra 120 exige (P47).
+
+O usuário perguntou por que isso surgiu agora. A acusação de schema não referenciado existe
+desde a primeira versão do Reflector. Rodada no documento de 13/dez, ela devolve o mesmo
+candidato; só não aparecia no log, que contava os candidatos sem dizer quais. Nova foi a
+confirmação, uma vez em quatro gerações, com a regra 120 no bloco que a segunda passada
+recebeu. Nenhuma mudança de 13 ou 14/dez mexe nisso. Fica como provável variação do modelo,
+sem confirmação.
+
+O usuário também perguntou por que o gerado passou de 227 para 232 campos. São 5
+`required: false` que o oficial escreve e o documento de 13/dez deixava de fora, com o mesmo
+significado. Escrever ou não esse campo opcional varia entre execuções, e por isso o número que
+compara gerações é o lado do oficial.
+
+O usuário perguntou pelo aviso da geração do PerfMnS, que parecia dizer que o documento de
+problemas não tinha sido usado. Era o contrário: os erros conhecidos do ProvMnS foram
+aplicados ao PerfMnS, não acharam o lugar, e o fim contou isso como "não segue" (P45). O
+documento não mudou; o relato saiu falso. O conserto proposto não silencia o "lugar não
+encontrado", que no ProvMnS é o aviso útil de um schema que sumiu. Ele faz cada entrada dizer
+a sua MnS, e o gerador carregar só as da MnS que está gerando.

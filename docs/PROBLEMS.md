@@ -21,7 +21,12 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-14, noite (P45: os erros conhecidos do ProvMnS foram aplicados à geração do PerfMnS, porque o documento vale por spec, não por MnS; P46: o `info.version` é a versão da capa da spec, não a do YAML da MnS).
+Última atualização: 2026-12-15 (P45: conserto proposto, um campo `mns` por entrada e o filtro
+pela MnS alvo, não feito; P47: o Reflector mandou remover o `CmNotificationTypes`, que a
+regra 120 exige, por não ser referenciado; no P41, as 10 queixas de callback da rodada 1 eram
+falsas, o `Resource` das 16:42 começou por uma queixa do Reflector contra o lugar certo, e o
+227 → 232 vem do `required: false` opcional, que varia entre execuções).
+Antes: 2026-12-14, noite (P45: os erros conhecidos do ProvMnS foram aplicados à geração do PerfMnS, porque o documento vale por spec, não por MnS; P46: o `info.version` é a versão da capa da spec, não a do YAML da MnS).
 Antes: 2026-12-14 (P41: a revisão não lê o `x-ai-generation`, as regras deixadas
 de fora levam a decisão no bloco de regras, a convenção do membro `object` está no guia e há
 uma garantia da composição em código; a geração das 16:57 foi medida pelo analysis, com
@@ -236,8 +241,9 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property`; Validator e correção do Patcher com as regras do lugar; marca dos erros conhecidos e das regras deixadas de fora no bloco de regras; a revisão não lê o `x-ai-generation`; a convenção do membro `object` no guia e a garantia da composição em código. Geração das 16:57: sem as oscilações antigas, a análise deu 205/205 e 232/232, mas a revisão não convergiu por causa do P44. Uma geração e uma análise. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
 | **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
 | P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
-| **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado | — |
+| **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado. Conserto proposto em 15/dez (campo `mns` por entrada, filtro pela MnS alvo), não feito | — |
 | **P46** | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **aberto (14/dez)**: o PerfMnS das 23:22 saiu com 18.2.0; o oficial do PerfMnS da i20 é 18.1.0. No ProvMnS as duas coincidem (18.2.0) | — |
+| **P47** | o Reflector manda remover um schema que o banco exige (`CmNotificationTypes`, regra 120) porque nada o referencia | **aberto (14/dez)**: uma vez, na rodada 3 das 16:57; não aplicado só porque as rodadas acabaram. A acusação estrutural é antiga (desde `9c41a81`); a confirmação foi nova; causa não confirmada | — |
 | P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
@@ -991,7 +997,10 @@ Falta uma nova geração para medir.
 US$ 0,115.
 - **Convergiu.** O `x-ai-generation` não foi revisado, e o documento saiu sem `4XX`/`5XX`.
 - **Nova oscilação, no `Resource`:**
-  - na rodada 2, a correção pôs `required: [id]` na raiz do schema, ao lado do `oneOf`;
+  - o `required: [id]` já estava no lugar certo, dentro do `oneOf[0]`. Na rodada 2, o
+    Reflector o acusou de estar no lugar errado, pelo endereço da regra 72
+    (`components.schemas.Resource.required`), e a correção pôs uma cópia na raiz do schema,
+    ao lado do `oneOf`;
   - na rodada 3, o `composition_check` acusou a composição mal montada, e a correção o tirou.
 - **Conferência rápida:** 146 de 166 exatos e 84 extras.
 
@@ -1022,11 +1031,15 @@ US$ 0,115.
   as rodadas, e a garantia em código não precisou agir.
 - **Não convergiu.** Terminou com 3 correções pendentes, não aplicadas:
   - duas trocas de media type para `vnd.3gpp.…` (P44);
-  - a remoção do `CmNotificationTypes`, que existe no oficial.
+  - a remoção do `CmNotificationTypes`, que existe no oficial e tem a regra 120 no banco (P47).
 - **Rodada 1:**
   - consertou o `default` do PUT, que a construção escreveu como `$ref` direto a um schema;
   - consertou os `json-patch`, que viraram array;
-  - 10 correções de callback deram "não aplicável", porque o lugar veio com colchetes.
+  - 10 correções de callback deram "não aplicável", porque o lugar veio com colchetes. Eram
+    queixas falsas: o Reflector leu o `content.application/json.schema.$ref` de dentro das
+    respostas `4XX`/`5XX` como se a resposta inteira fosse um `$ref` para um schema. Os
+    callbacks já tinham Response Objects completos, que nenhuma edição mudou no YAML final, e
+    o valor pedido era igual ao que já estava lá. Por isso a falha não fez mal.
 - **Rodadas 2 e 3:** o P44 tirou e devolveu os media types `3gpp-…`. O detalhe está no P44.
 - **O documento final é igual ao da geração das 16:42:** 146 de 166 exatos e 86 extras. Os 2
   extras a mais são `required: false` explícitos em parâmetros de query do DELETE.
@@ -1037,6 +1050,24 @@ US$ 0,115.
   - 232 de 232 itens do gerado certos;
   - 0 errados, 0 faltando e 0 extras errados.
   - Em 13/dez tinham sido 205/205 e 227/227.
+- **Por que 227 virou 232.** São 5 campos `required: false` nos parâmetros de query do GET
+  (`scope`, `filter`, `attributes`, `fields`, `dataNodeSelector`):
+  - o oficial os escreve;
+  - o documento de 13/dez não os escrevia, e a análise os contou como "omitido, mesmo
+    significado", porque o `required` de um parâmetro de query vale `false` por padrão;
+  - o de 14/dez os escreve, e eles passaram a "igual ao oficial".
+  - Não muda o significado, mas a escolha varia entre execuções:
+
+    | Execução | GET | DELETE |
+    |---|---|---|
+    | 13/dez | não escreve | escreve |
+    | 14/dez, 16:42 | escreve | não escreve |
+    | 14/dez, 16:57 | escreve | escreve |
+
+  - Isso faz o total do gerado e o "igual ao oficial" variarem entre execuções. Para comparar
+    gerações, o número que vale é o lado do oficial (205 de 205).
+  - Para estabilizar, uma convenção no guia ou uma normalização em código fixaria o
+    `required` dos parâmetros que não são de path. Não decidido.
 
 **Estado (14/dez).** O `operationId`, o `from`, o `x-ai-generation` e a composição do
 `Resource` não oscilaram mais. A revisão ainda não converge sempre: na geração das 16:57, o
@@ -1130,7 +1161,15 @@ especificação não derruba uma regra do banco que ele contradiz. Há dois pont
 também apareceram nesta geração:
 - a correção não acha um lugar cuja chave tem pontos;
 - a correção não acha um lugar escrito com colchetes (10 correções de callback "não
-  aplicáveis" na rodada 1).
+  aplicáveis" na rodada 1). Nessa rodada, as queixas eram falsas e pediam o que já estava no
+  documento, então a falha não fez mal (P41).
+
+Os dois foram reproduzidos sem LLM, chamando direto a função que aplica as edições
+(`_set_at`):
+- `…callbacks.notifyMOICreation['{$request.body#/notificationRecipientAddress}'].post.responses.4XX`
+  não é encontrado, mas o mesmo lugar escrito com ponto, sem colchetes, é;
+- `…requestBody.content.application/vnd.3gpp.json-patch+json`, uma chave nova com pontos,
+  também não é criado.
 ### P45 — Os erros conhecidos valem por spec, não por MnS (14/dez/2026)
 
 **O que acontece.** Na geração do PerfMnS de 14/dez, 23:22 (`perfmns_20261214_232213.yaml`,
@@ -1156,9 +1195,34 @@ entradas do ProvMnS. Além disso, "lugar não encontrado" conta como "não segue
 - se uma MnS tiver um schema com o mesmo nome e outro conteúdo, a entrada seria aplicada onde
   não deve.
 
-**Caminho possível (não decidido).** Dizer a MnS de cada entrada (um campo `mns` na entrada,
-ou um documento por spec e MnS) e filtrar pelo `--target`; o que não for da MnS não é aplicado
-nem registrado.
+**É um problema de verdade, mas pequeno (conferido em 15/dez).** O aviso não quer dizer que
+a geração deixou de usar os erros conhecidos. Quer dizer que ela usou os do ProvMnS onde eles
+não valem. O documento não muda; o que sai errado é o relato. Não basta silenciar o "lugar não
+encontrado": no ProvMnS, é esse aviso que diria que um schema corrigido sumiu do documento.
+
+**Conserto proposto (15/dez), não feito.** Cada entrada diz a MnS a que pertence, e o gerador
+só carrega as da MnS que está gerando.
+1. **Dado:** um campo obrigatório `mns` em cada entrada de `known_errors/ts_<spec>.yaml`. As
+   duas de hoje recebem `mns: ProvMnS`. Fica um documento por spec, porque a evidência é da
+   spec e pode valer para mais de uma MnS. Uma entrada que vale para várias MnS lista todas.
+2. **Leitura:** `load_known_errors(spec_number, mns)` devolve só as entradas daquela MnS.
+   - Uma entrada sem `mns` fica de fora, com aviso, como já acontece com a que não tem
+     evidência. Assim nenhuma entrada vale para todas as MnS por descuido.
+   - O log diz quantas ficaram de fora por serem de outra MnS.
+3. **Chamada:** o Loader passa a MnS alvo que já está no estado (`target_mns`). Sem alvo, não
+   carrega nenhuma entrada, porque não há como saber a quem elas valem.
+4. **Sem mudança no resto:** "lugar não encontrado" continua contando como "não segue",
+   porque agora só aparece para uma entrada da MnS certa.
+5. **Testes, sem LLM:**
+   - PerfMnS recebe zero entradas;
+   - ProvMnS recebe as duas;
+   - uma entrada sem `mns` fica de fora;
+   - o comparativo da MnS não diferencia maiúsculas, como o `--target`.
+6. **Conferência:** depois do conserto, uma geração do PerfMnS não deve ter
+   `x-ai-generation.known-errors` nem o aviso do fim. Custa LLM; só com o ok do usuário.
+
+A solução é genérica: vale para qualquer spec que defina várias MnS, e nada no código nomeia
+uma MnS.
 
 ### P46 — O `info.version` é a versão da capa da spec, não a do YAML da MnS (14/dez/2026)
 
@@ -1186,6 +1250,44 @@ quando o anexo traz o YAML. O `openapi_analysis` já faz essa leitura sem LLM, e
 `services/spec_annex.py`. Na `28532-k00` o anexo não traz mais os YAMLs (eles foram para o
 3GPP Forge), e então não há de onde tirar a versão da MnS. Ali é preciso decidir o que gravar:
 a versão da capa, marcada como tal, ou nada.
+
+### P47 — O Reflector manda remover um schema que o banco exige, por não ser referenciado (14/dez/2026)
+
+**O que acontece.** Na geração de 14/dez, 16:57 (`run_provmns_20261214_165721.log`), rodada 3:
+- a checagem estrutural do Reflector acusou `components.schemas.CmNotificationTypes`:
+  `nothing in the document references this schema`;
+- a segunda passada confirmou a acusação como erro: *"This schema definition has no
+  corresponding schema rule and is not accounted for by any legacy fragment, so it is an
+  invented component that must be removed."*;
+- o Validator mandou remover o schema (`fix remove at components.schemas.CmNotificationTypes`).
+
+A remoção só não foi aplicada porque as rodadas acabaram. Com mais uma rodada, o documento
+perderia um schema que o banco exige.
+
+**Por que a acusação é falsa.**
+- O banco tem a regra 120 (seção 217, cláusula 12.1.1.4.4.3 "Enumeration
+  CmNotificationTypes"), que pede o schema com o `enum` dos cinco tipos de notificação.
+- A regra está no plano, como peça própria (`piece 11/26 (schema CmNotificationTypes)`), então
+  ela estava no bloco de regras que a segunda passada recebeu.
+- O oficial também define o schema sem referenciá-lo (no YAML do ProvMnS, o nome só aparece na
+  definição).
+
+**Por que só apareceu agora.** A acusação estrutural é antiga, mas a confirmação é nova.
+- **A checagem existe desde `9c41a81`.** Rodada no documento de 13/dez, ela devolve o mesmo
+  candidato. O log de 13/dez é INFO e só conta os candidatos (`1 candidate(s)`), sem dizer
+  quais. A linha de cada candidato em DEBUG entrou em `8b43f1e`. Por isso ele parece novo
+  nos logs de 14/dez.
+- **A confirmação aconteceu uma vez.** Nas quatro gerações completas (13/dez, 14/dez 16:32,
+  16:42 e 16:57), o candidato chegou à segunda passada em toda rodada, e só a rodada 3 das
+  16:57 o confirmou. O prompt já diz que uma regra que define um schema é cumprida com o
+  schema definido, referenciado ou não.
+- **Causa não confirmada.** Nenhuma das mudanças de 13 e 14/dez mexe no que a segunda passada
+  recebe sobre schemas. O bloco dela continua sendo o das peças do plano (`_format_rules`). O
+  mais provável é variação do modelo, mas um caso só não permite afirmar.
+
+**Caminho possível (não decidido).** Em código e genérico: a checagem estrutural não acusa
+como "não referenciado" um schema que uma regra do banco define, como `_as_rule_gaps` já faz
+para os `$ref` sem alvo; e a correção não remove um schema que uma regra define.
 
 ---
 

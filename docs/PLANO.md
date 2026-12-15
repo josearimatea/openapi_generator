@@ -310,6 +310,15 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
    rodada e voltaram na seguinte, e a revisão não convergiu. Continua aceito, por decisão do
    usuário, mas com cuidado: já aconteceu algumas vezes, e pode ser preciso resolver no futuro.
    O caminho, se for resolver, está no PROBLEMS, P44.
+5. **P47, o Reflector manda remover um schema que o banco exige — aberto (15/dez).** Na
+   rodada 3 das 16:57, a segunda passada confirmou a acusação estrutural de que o
+   `CmNotificationTypes` não é referenciado, e o Validator mandou removê-lo, embora a regra 120
+   o defina. Não aplicado só porque as rodadas acabaram. Causa não confirmada. Caminho possível
+   no PROBLEMS, P47; nada decidido.
+6. **P45, erros conhecidos por spec e não por MnS — conserto proposto (15/dez), não feito.**
+   Um campo obrigatório `mns` em cada entrada; `load_known_errors` filtra pela MnS alvo
+   (`target_mns`), e uma entrada sem `mns` fica de fora com aviso. Testes sem LLM; depois, uma
+   geração do PerfMnS para conferir, com o ok do usuário. Detalhe no PROBLEMS, P45.
 
 ## Passo 3 — A errata do generator (P28)
 
