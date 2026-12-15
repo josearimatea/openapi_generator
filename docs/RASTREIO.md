@@ -1677,3 +1677,10 @@ e itens já medidos que ainda diziam "falta medir" (P33 a P40, medidos pela aná
 O pedido foi deixar em aberto só o que precisa ser feito e fechar o resto, cada um com uma
 observação de quando volta. Ficaram três: a MnS obrigatória, conferir numa geração os
 consertos de 15/dez e a documentação de apoio (P25).
+
+A MnS a gerar passou a ser obrigatória: sem `--target`, e sem a MnS registrada no banco, a
+geração para antes de qualquer chamada ao LLM. Nenhum banco em uso registra a MnS, então na
+prática o `--target` é obrigatório. O P25 também foi feito. O README e o NODES.md ainda
+descreviam o commit inicial, com os nós como stubs e um laço de nova tentativa por operação
+que não existe mais. O `.env.example` dizia que o RAG era opcional, mas desde 13/dez a geração
+para sem ele. Duas notas de configuração ficaram como estão, porque não causam erro.

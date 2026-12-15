@@ -144,7 +144,11 @@ class OperationFragment(BaseModel):
 
 
 class ValidationVerdict(BaseModel):
-    """Per-fragment verdict produced by the Validator (semantic stage 2)."""
+    """Per-fragment verdict of the first design's Validator (semantic stage 2).
+
+    Not used by any node: the Validator now answers with fixes for the whole
+    document (see nodes/validator.py). Kept so that nothing importing it breaks.
+    """
 
     verdict: Literal["valid", "correction", "split", "discard"]
     instruction: str = ""

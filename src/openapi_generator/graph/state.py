@@ -7,18 +7,28 @@ writes the pieces in order, one Patcher call each, and the code places each at
 its address; the assembled document is then reviewed and corrected by edits.
 
 Field ownership (which node writes what):
-    spec_doc_path, rules_bank, legacy_openapi, openapi_target_path
-                                          ← Loader inputs
-    parsed_spec_sections                  ← Loader (parses spec markdown)
-    operations_plan                       ← Planner
-    current_op_idx, op_iteration_count    ← managed by Patcher/Assembler
-    current_fragment                      ← Patcher
-    reflected_fragment, fragment_reflection
-                                          ← Reflector
-    validation_errors, validator_op_reflection, validated_fragments_by_op
-                                          ← Validator
-    final_openapi, final_output_path      ← Assembler
+    spec_doc_path, rules_bank, legacy_openapi, target_mns, info_version,
+    openapi_target_path                   ← inputs (main.py)
+    parsed_spec_sections, spec_collection, rag_exclude, known_errors
+                                          ← Loader
+    operations_plan, extraction_plan      ← Planner
+    current_op_idx                        ← Assembler (next piece)
+    op_iteration_count                    ← Patcher (correction rounds)
+    current_fragment, op_context          ← Patcher (building)
+    fragment_reflection                   ← Reflector (confirmed problems)
+    validation_errors, validator_op_reflection
+                                          ← Validator (fixes for the Patcher)
+    final_openapi                         ← Loader (seed), Assembler (pieces),
+                                            Patcher (corrections)
+    final_output_path, validated_fragments_by_op
+                                          ← Assembler
+    shape_errors                          ← Assembler and Patcher; cleared by
+                                            the Reflector
     messages                              ← LangGraph (managed)
+
+Kept from the first design and read by no node: reflected_fragment (nothing
+writes it), validated_fragments_by_op (the Assembler's own record of what it
+merged) and validator_op_reflection.missing_rules (always []).
 """
 
 from typing import Annotated, Any, Dict, List, Optional, TypedDict
@@ -33,7 +43,8 @@ class OpenAPIGenState(TypedDict, total=False):
     legacy_openapi: Optional[Dict[str, Any]]   # parsed legacy OpenAPI YAML (optional)
     # Short name of the management service this document covers (e.g. ProvMnS).
     # A specification defines several and this document covers one, so the name
-    # settles what info.title says. Empty when the run did not name one.
+    # settles what info.title says and which known errors apply. Required by
+    # the CLI (main.py); empty only when a host builds the graph without it.
     target_mns: str
     # info.version chosen by the user (--info-version). Empty: the version on
     # the specification's cover, which is the specification's, not always the
@@ -75,11 +86,13 @@ class OpenAPIGenState(TypedDict, total=False):
     # vanish, and with it the only record of the rules lost before generation.
     extraction_plan: Dict[str, Any]
 
-    # ── Per-operation loop control ────────────────────────────
+    # ── Loop control ──────────────────────────────────────────
+    # The piece being built (index into operations_plan), and how many
+    # correction rounds the review has had (graph.conditions caps it at 3).
     current_op_idx: int
     op_iteration_count: int
 
-    # ── Patcher output (per operation) ────────────────────────
+    # ── Patcher output (per piece) ────────────────────────────
     # The current piece placed at its address by the code (utils.pieces):
     #   {
     #     "paths": {"<path>": {"<method>": {...}}},
@@ -94,16 +107,22 @@ class OpenAPIGenState(TypedDict, total=False):
     op_context: Dict[str, Any]
 
     # ── Reflector output ──────────────────────────────────────
+    # Not written by any node; kept from the first design.
     reflected_fragment: Dict[str, Any]
-    fragment_reflection: Dict[str, Any]   # Phase-2 completeness analysis (input to Validator stage 3)
+    # The problems the Reflector confirmed in the assembled document, for the
+    # Validator: {"problems": [{"where", "problem", "severity", ...}], "summary", ...}
+    fragment_reflection: Dict[str, Any]
 
     # ── Validator output ──────────────────────────────────────
-    # validation_errors items:
-    #   {"error_type": "correction"|"discard"|"split", "stage": str, "instruction": str, "ref": str}
+    # The fixes for the Patcher's correction, one per confirmed problem:
+    #   {"error_type": "correction", "stage": "document",
+    #    "action": "change"|"add"|"remove", "ref": dotted place,
+    #    "instruction": str, "rule_ids": [int, ...]}
+    # Empty: nothing to fix, and the run finishes.
     validation_errors: List[Dict[str, Any]]
-    # Validator's final per-op instruction back to the Patcher on retry:
+    # The Validator's summary of the round: {"summary": str, "missing_rules": []}
     validator_op_reflection: Dict[str, Any]
-    # Compact summary of accepted fragments so far (for Reflector context):
+    # The Assembler's record of the pieces it merged; no node reads it.
     validated_fragments_by_op: Dict[str, Any]
 
     # ── Shape check (utils.document_shape) ────────────────────

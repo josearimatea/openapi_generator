@@ -1,8 +1,10 @@
 """
 Reflector — structural checks (no LLM) then two LLM passes over the document.
 
-Runs once, after the Patcher has produced every operation and the Assembler has
-merged them, so what it reads is the assembled document rather than a fragment.
+Runs after the Patcher has produced every piece and the Assembler has merged
+them, and again after every correction round, so what it reads is the assembled
+document rather than a fragment. It reads the document without the generator's
+own record (x-ai-generation; utils.review_view).
 It reports what is wrong; it neither rewrites the document nor prescribes fixes.
 Turning its findings into instructions is the Validator's job — the account of
 a problem is written by whoever noticed it, the fix by whoever answers for the

@@ -238,9 +238,10 @@ YAML oficial do workspace tem `4XX` para comparar; os oficiais têm `'200'`/`'20
 
 **Estado (15/dez):** a lista de problemas foi revisada a pedido do usuário. Só três coisas
 continuam por fazer (PROBLEMS, "Em aberto"):
-- tornar a MnS obrigatória na geração;
-- conferir numa geração os consertos de 15/dez (P45, P47 e os colchetes), que custa LLM;
-- atualizar a documentação de apoio (P25).
+- tornar a MnS obrigatória na geração — **feito (15/dez)**;
+- conferir numa geração os consertos de 15/dez (P45, P47, os colchetes e a MnS obrigatória),
+  que custa LLM — **falta**;
+- atualizar a documentação de apoio (P25) — **feito (15/dez)**.
 
 P41 a P47 estão fechados, feitos ou aceitos, cada um com a observação de quando volta. P28, o
 resto do P31, P21, P8 e P9 saíram da lista: não são erro, ou estão fora do escopo.

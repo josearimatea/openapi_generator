@@ -21,7 +21,10 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-15 (lista revisada a pedido do usuário: "Em aberto" só com o que
+Última atualização: 2026-12-15 (a MnS a gerar passou a ser obrigatória; P25 feito: README,
+NODES.md, `.env.example` e docstrings no desenho atual; em aberto, só conferir numa geração os
+consertos de 15/dez).
+Antes: 2026-12-15 (lista revisada a pedido do usuário: "Em aberto" só com o que
 precisa ser feito, a MnS obrigatória, a conferência dos consertos de 15/dez e o P25; o resto
 fechado, aceito, fora do escopo ou não é erro, cada um com a observação de quando volta).
 Antes: 2026-12-15 (`required: false` opcional registrado em "Não são defeitos";
@@ -236,9 +239,7 @@ observação para o caso de o problema aparecer de novo.
 
 | O que falta | Por quê | PLANO |
 |---|---|---|
-| Tornar a MnS obrigatória na geração | Pedido do usuário (15/dez). Sem `--target`, a geração roda com a MnS vazia: o título cai no da spec, e nenhum erro conhecido é usado (P45) | — |
-| Conferir numa geração os consertos de 15/dez: P45 no PerfMnS; P47 e os colchetes no ProvMnS | Testados só sem LLM. Custa LLM; só com o ok do usuário | passo 7 |
-| P25: README, NODES.md e docstrings no desenho atual | A documentação de apoio descreve o desenho antigo | "Depois" |
+| Conferir numa geração os consertos de 15/dez: P45 no PerfMnS; P47, os colchetes e a MnS obrigatória no ProvMnS | Testados só sem LLM. Custa LLM; só com o ok do usuário | passo 7 |
 
 ## Fechados ou fora da lista (15/dez)
 
@@ -265,6 +266,8 @@ histórico.
 | P28 | **não é erro**: a errata do usuário é uma função planejada e adiada | quando o usuário decidir fazê-la (PLANO, passo 3) |
 | P21 | **fora do escopo**: só acontece com documento legado, e o projeto não usa legado | o legado passar a ser usado |
 | P8, P9 | **não são erro**: duas checagens de guarda; o erro que elas pegariam nunca apareceu | o erro aparecer numa geração |
+| MnS obrigatória | **feito** (15/dez), pedido do usuário: sem `--target` e sem a MnS no banco, a geração para antes de qualquer chamada ao LLM; testado sem LLM | — |
+| P25 | **feito** (15/dez): README, NODES.md, `.env.example` e as docstrings descrevem o desenho atual. Duas notas de configuração ficaram como estão, porque não causam erro: o `MODEL` padrão em `settings.py` é `gpt-4.1-mini` (o `.env` dá o modelo das medições), e o Planner usa `with_structured_output` sem `method="function_calling"` | alguma delas causar erro |
 
 Também não é defeito: a medição é de **uma** execução, de **uma** MnS, com um juiz ainda não
 calibrado por uma pessoa (a calibração é do `openapi_analysis`).
@@ -349,7 +352,27 @@ Com legado, o Pass 1 produz operações `keep`, e o Patcher as pula sem chamar o
 (segurança em todas) e os `attach` das Phases A e C podem cair numa delas, e as
 regras somem sem registro. Hoje está latente, porque as medições rodam sem legado.
 
-### P25 — Documentação de apoio descreve o desenho antigo
+### P25 — Documentação de apoio descreve o desenho antigo — feito (15/dez)
+
+**Feito (15/dez).**
+- `README.md` reescrito: o que o pacote faz, a CLI com os argumentos (o `--target`
+  obrigatório e o `--info-version`), o Qdrant obrigatório, o `x-ai-generation`, os erros
+  conhecidos, o uso como biblioteca, os testes e o `eval`.
+- `NODES.md` reescrito: o que cada nó faz hoje, os dois laços, as garantias em código e onde
+  mexer.
+- `.env.example`: dizia que o RAG era opcional e citava a `QDRANT_COLLECTION`, que não é mais
+  lida. Agora diz que o Qdrant é obrigatório e mostra as variáveis das coleções.
+- Docstrings: `__init__.py`; `graph/state.py`, com quem escreve cada campo e os campos que
+  sobraram do primeiro desenho; `ValidationVerdict`, que nenhum nó usa; e o Reflector, que
+  dizia rodar uma vez.
+- Já estavam resolvidos antes, conferido no código: o passo "On retry" e o
+  `_build_correction_task` do Patcher não existem mais, e o Planner não fala mais em "três
+  destinos".
+- Não mexido, porque não causa erro: o `MODEL` padrão (`gpt-4.1-mini`) e o
+  `with_structured_output` do Planner sem `method="function_calling"`. Os campos sem
+  consumidor continuam no código; só a documentação diz isso.
+
+O texto abaixo é de 11/dez.
 
 **Estado (11/dez):** aberto. Só as docstrings de `graph/state.py` e
 `graph/openapi_gen_graph.py` foram atualizadas com o P32; o resto da lista abaixo não foi
