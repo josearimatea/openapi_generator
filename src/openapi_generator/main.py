@@ -77,10 +77,11 @@ def _parse_args() -> argparse.Namespace:
         metavar="MnS",
         help=(
             "The management service this document describes, as the "
-            "specification names it (e.g. ProvMnS). A specification defines "
-            "several and this document covers one, so the name decides what "
-            "info.title says. Optional once the rules bank records the target "
-            "it was built for; given here, it takes precedence."
+            "specification names it (e.g. ProvMnS). Required: a specification "
+            "defines several and this document covers one, so the name decides "
+            "what info.title says and which known errors apply. May be left out "
+            "only when the rules bank records the target it was built for; "
+            "given here, it takes precedence."
         ),
     )
     parser.add_argument(
@@ -166,12 +167,20 @@ def main() -> None:
     # needed when it does not say — and overrides it when both are present.
     # (Banks produced before the field existed carry nothing, hence the
     # argument staying available rather than being replaced by it.)
-    target = args.target or (rules_bank.get("metadata") or {}).get("target") or ""
+    target = (args.target or (rules_bank.get("metadata") or {}).get("target") or "").strip()
+    if not target:
+        # Required (PROBLEMS, 15/Dec): a specification defines several services,
+        # and without the one this document covers the title falls back to the
+        # specification's and no known error applies. Stopped here, before any
+        # LLM call.
+        logger.error("No target MnS: give --target (e.g. --target ProvMnS); the rules "
+                     "bank does not record the service it was built for")
+        sys.exit(2)
 
     logger.info("Starting OpenAPI generation pipeline.")
     logger.info(f"  Spec doc      : {spec_doc_path}")
     logger.info(f"  Rules bank    : {rules_bank_path}")
-    logger.info(f"  Target MnS    : {target or '(not given — title falls back to the specification)'}")
+    logger.info(f"  Target MnS    : {target}")
     logger.info(f"  info.version  : {args.info_version or '(the specification cover version)'}")
     logger.info(f"  Legacy OpenAPI: {legacy_path or '(none)'}")
     logger.info(f"  Output        : {output_path}")
