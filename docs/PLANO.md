@@ -319,6 +319,9 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
    Um campo obrigatório `mns` em cada entrada; `load_known_errors` filtra pela MnS alvo
    (`target_mns`), e uma entrada sem `mns` fica de fora com aviso. Testes sem LLM; depois, uma
    geração do PerfMnS para conferir, com o ok do usuário. Detalhe no PROBLEMS, P45.
+7. **P46, `info.version` da capa — fechado (15/dez), por decisão do usuário.** O padrão continua
+   a versão da capa da spec, e a flag `--info-version` grava o número que a pessoa escolher.
+   Testado sem LLM. Detalhe no PROBLEMS, P46.
 
 ## Passo 3 — A errata do generator (P28)
 

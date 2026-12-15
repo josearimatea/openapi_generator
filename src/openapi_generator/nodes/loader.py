@@ -220,6 +220,19 @@ def _provenance(rules_bank: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return provenance
 
 
+def _set_info_version(info: Dict[str, Any], info_version: str) -> None:
+    """Write the version the user chose, when there is one."""
+    chosen = (info_version or "").strip()
+    if not chosen:
+        return
+    if info.get("version") and str(info["version"]) != chosen:
+        logger.info(f"Loader → info.version {chosen!r} chosen by the user, "
+                    f"in place of {str(info['version'])!r}")
+    else:
+        logger.info(f"Loader → info.version {chosen!r} chosen by the user")
+    info["version"] = chosen
+
+
 def _seed_final_openapi(
     legacy_openapi: Optional[Dict[str, Any]],
     rules_bank: Optional[Dict[str, Any]],
@@ -227,8 +240,16 @@ def _seed_final_openapi(
     target: str = "",
     spec_collection: str = "",
     llm=None,
+    info_version: str = "",
 ) -> Dict[str, Any]:
-    """Decide whether to start from the legacy spec or an empty skeleton."""
+    """Decide whether to start from the legacy spec or an empty skeleton.
+
+    `info_version`, when given, is the info.version the user chose
+    (--info-version) and is written over whatever the cover or the legacy
+    document says. Without it the cover's version stays: the specification's
+    version, which is not always the one of the service's own OpenAPI document
+    (PROBLEMS P46).
+    """
     if legacy_openapi:
         logger.info(
             "Loader → seeding final_openapi from legacy "
@@ -236,9 +257,10 @@ def _seed_final_openapi(
             f"{len(((legacy_openapi.get('components') or {}).get('schemas') or {}))} schema(s))"
         )
         seeded = copy.deepcopy(legacy_openapi)
-        # The legacy document keeps its own `info` untouched; only how this run
-        # was produced is added, and it goes above the document rather than
-        # inside it.
+        # The legacy document keeps its own `info` untouched, unless the user
+        # chose the version; only how this run was produced is added, and it
+        # goes above the document rather than inside it.
+        _set_info_version(seeded.setdefault("info", {}), info_version)
         return {"x-ai-generation": _provenance(rules_bank), **seeded}
 
     skeleton = _empty_skeleton()
@@ -248,6 +270,7 @@ def _seed_final_openapi(
     )
     skeleton["x-ai-generation"] = _provenance(rules_bank)
     skeleton["info"] = blocks.get("info", {})
+    _set_info_version(skeleton["info"], info_version)
     if blocks.get("externalDocs"):
         skeleton["externalDocs"] = blocks["externalDocs"]
     logger.info(
@@ -346,5 +369,6 @@ def loader_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
             state.get("target_mns", ""),
             spec_collection,
             llm,
+            state.get("info_version", ""),
         ),
     }

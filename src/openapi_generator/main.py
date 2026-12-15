@@ -84,6 +84,17 @@ def _parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--info-version",
+        default=None,
+        metavar="VERSION",
+        help=(
+            "The info.version the document is written with (e.g. 18.1.0). "
+            "Without it, the version on the specification's cover is used, "
+            "which is the specification's version and not always the one of "
+            "the service's own OpenAPI document."
+        ),
+    )
+    parser.add_argument(
         "--legacy-openapi",
         default=None,
         metavar="PATH",
@@ -161,6 +172,7 @@ def main() -> None:
     logger.info(f"  Spec doc      : {spec_doc_path}")
     logger.info(f"  Rules bank    : {rules_bank_path}")
     logger.info(f"  Target MnS    : {target or '(not given — title falls back to the specification)'}")
+    logger.info(f"  info.version  : {args.info_version or '(the specification cover version)'}")
     logger.info(f"  Legacy OpenAPI: {legacy_path or '(none)'}")
     logger.info(f"  Output        : {output_path}")
 
@@ -169,6 +181,7 @@ def main() -> None:
         "rules_bank": rules_bank,
         "legacy_openapi": legacy_openapi,
         "target_mns": target,
+        "info_version": args.info_version or "",
         "openapi_target_path": output_path,
         "messages": [],
     }

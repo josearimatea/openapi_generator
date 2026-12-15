@@ -1639,3 +1639,8 @@ aplicados ao PerfMnS, não acharam o lugar, e o fim contou isso como "não segue
 documento não mudou; o relato saiu falso. O conserto proposto não silencia o "lugar não
 encontrado", que no ProvMnS é o aviso útil de um schema que sumiu. Ele faz cada entrada dizer
 a sua MnS, e o gerador carregar só as da MnS que está gerando.
+
+Sobre o P46, a versão errada do PerfMnS, a proposta era ler a versão de cada MnS no anexo da
+spec. Mas essa versão só existe no YAML oficial do anexo, que o gerador não lê de propósito, e
+a k00 nem traz mais os YAMLs. O usuário decidiu manter a versão da capa, como já era, e dar
+uma flag, `--info-version`, para quem quiser outro número. Com isso o problema fecha.

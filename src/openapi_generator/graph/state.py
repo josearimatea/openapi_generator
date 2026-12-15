@@ -35,7 +35,11 @@ class OpenAPIGenState(TypedDict, total=False):
     # A specification defines several and this document covers one, so the name
     # settles what info.title says. Empty when the run did not name one.
     target_mns: str
-    openapi_target_path: str              # where the final YAML will be saved
+    # info.version chosen by the user (--info-version). Empty: the version on
+    # the specification's cover, which is the specification's, not always the
+    # one of the service's own OpenAPI document (PROBLEMS P46).
+    info_version: str
+    openapi_target_path: str             # where the final YAML will be saved
 
     # ── Loader output ─────────────────────────────────────────
     # Sections parsed from spec_doc_path: [{section_id, title, content}]

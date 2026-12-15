@@ -21,7 +21,8 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-15 (P45: conserto proposto, um campo `mns` por entrada e o filtro
+Última atualização: 2026-12-15 (P46 fechado: a versão da capa continua o padrão, e a flag
+`--info-version` escolhe outra; P45: conserto proposto, um campo `mns` por entrada e o filtro
 pela MnS alvo, não feito; P47: o Reflector mandou remover o `CmNotificationTypes`, que a
 regra 120 exige, por não ser referenciado; no P41, as 10 queixas de callback da rodada 1 eram
 falsas, o `Resource` das 16:42 começou por uma queixa do Reflector contra o lugar certo, e o
@@ -242,7 +243,7 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
 | P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
 | **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado. Conserto proposto em 15/dez (campo `mns` por entrada, filtro pela MnS alvo), não feito | — |
-| **P46** | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **aberto (14/dez)**: o PerfMnS das 23:22 saiu com 18.2.0; o oficial do PerfMnS da i20 é 18.1.0. No ProvMnS as duas coincidem (18.2.0) | — |
+| P46 | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **fechado (15/dez)**, por decisão do usuário: o padrão continua a versão da capa, e a flag `--info-version` escolhe outro número. Com teste | — |
 | **P47** | o Reflector manda remover um schema que o banco exige (`CmNotificationTypes`, regra 120) porque nada o referencia | **aberto (14/dez)**: uma vez, na rodada 3 das 16:57; não aplicado só porque as rodadas acabaram. A acusação estrutural é antiga (desde `9c41a81`); a confirmação foi nova; causa não confirmada | — |
 | P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
@@ -1250,6 +1251,21 @@ quando o anexo traz o YAML. O `openapi_analysis` já faz essa leitura sem LLM, e
 `services/spec_annex.py`. Na `28532-k00` o anexo não traz mais os YAMLs (eles foram para o
 3GPP Forge), e então não há de onde tirar a versão da MnS. Ali é preciso decidir o que gravar:
 a versão da capa, marcada como tal, ou nada.
+
+**Fechado (15/dez), por decisão do usuário.**
+- **O padrão continua como era:** a versão da capa da spec. A leitura do anexo foi descartada.
+  A versão da MnS só está no YAML oficial do anexo, que o gerador não lê (P24), e na k00 o
+  anexo nem traz os YAMLs.
+- **Quem quiser outro número usa a flag `--info-version`** (por exemplo, `--info-version
+  18.1.0` para o PerfMnS da i20).
+  - A versão escolhida substitui a da capa e também a de um documento legado.
+  - O Loader registra a troca no log.
+  - Sem a flag, ou com ela em branco, nada muda.
+- **Código:**
+  - `main.py`: o argumento `--info-version`, que vai ao estado como `info_version`;
+  - `graph/state.py`: o campo `info_version`;
+  - `nodes/loader.py`: a função `_set_info_version`, chamada por `_seed_final_openapi`.
+- **Testes:** `tests/unit/test_info_version.py`, 6 testes sem LLM. Os 252 testes passam.
 
 ### P47 — O Reflector manda remover um schema que o banco exige, por não ser referenciado (14/dez/2026)
 
