@@ -21,7 +21,8 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-14 (P41: a revisão não lê o `x-ai-generation`, as regras deixadas
+Última atualização: 2026-12-14, noite (P45: os erros conhecidos do ProvMnS foram aplicados à geração do PerfMnS, porque o documento vale por spec, não por MnS; P46: o `info.version` é a versão da capa da spec, não a do YAML da MnS).
+Antes: 2026-12-14 (P41: a revisão não lê o `x-ai-generation`, as regras deixadas
 de fora levam a decisão no bloco de regras, a convenção do membro `object` está no guia e há
 uma garantia da composição em código; a geração das 16:57 foi medida pelo analysis, com
 205/205 e 232/232, mas não convergiu; P44 aconteceu nela e continua aceito, com cuidado; P43
@@ -235,6 +236,8 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property`; Validator e correção do Patcher com as regras do lugar; marca dos erros conhecidos e das regras deixadas de fora no bloco de regras; a revisão não lê o `x-ai-generation`; a convenção do membro `object` no guia e a garantia da composição em código. Geração das 16:57: sem as oscilações antigas, a análise deu 205/205 e 232/232, mas a revisão não convergiu por causa do P44. Uma geração e uma análise. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
 | **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
 | P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
+| **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado | — |
+| **P46** | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **aberto (14/dez)**: o PerfMnS das 23:22 saiu com 18.2.0; o oficial do PerfMnS da i20 é 18.1.0. No ProvMnS as duas coincidem (18.2.0) | — |
 | P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
@@ -1128,6 +1131,62 @@ também apareceram nesta geração:
 - a correção não acha um lugar cuja chave tem pontos;
 - a correção não acha um lugar escrito com colchetes (10 correções de callback "não
   aplicáveis" na rodada 1).
+### P45 — Os erros conhecidos valem por spec, não por MnS (14/dez/2026)
+
+**O que acontece.** Na geração do PerfMnS de 14/dez, 23:22 (`perfmns_20261214_232213.yaml`,
+banco de 7/nov `rules_bank_28532-i20_full_20261107_144516.json`, `28532-i20.md`,
+`--target PerfMnS`), o gerador aplicou ao documento do PerfMnS as duas entradas de
+`known_errors/ts_28532.yaml`, que são do ProvMnS:
+- `Known errors → moichange-required-value at components.schemas.MoiChange.required: place not found`;
+- o mesmo para `patchitem-required-value`;
+- no fim: `Finish → the document does not follow known error(s) ['moichange-required-value',
+  'patchitem-required-value']; see x-ai-generation.known-errors`;
+- o YAML gravou as duas em `x-ai-generation.known-errors` com `result: place not found`.
+
+**De onde vem.** O documento de erros conhecidos é escolhido pelo número da spec
+(`utils/known_errors.py`, `known_errors_path(spec_number)` → `ts_28532.yaml`). A TS 28.532
+define várias MnS (ProvMnS, PerfMnS, HeartbeatNtf, StreamingDataMnS, FileDataReportingMnS), e
+o documento não diz a qual MnS cada entrada pertence. Por isso toda geração da 28.532 recebe as
+entradas do ProvMnS. Além disso, "lugar não encontrado" conta como "não segue" em `not_followed`.
+
+**Efeito.** O documento não foi alterado, porque o lugar não existe no PerfMnS. Mas:
+- o aviso do fim é falso: diz que o documento não segue erros que não se aplicam a ele;
+- o registro no `x-ai-generation` é falso pelo mesmo motivo, e quem lê o YAML ou o analysis
+  pode tomá-lo como defeito;
+- se uma MnS tiver um schema com o mesmo nome e outro conteúdo, a entrada seria aplicada onde
+  não deve.
+
+**Caminho possível (não decidido).** Dizer a MnS de cada entrada (um campo `mns` na entrada,
+ou um documento por spec e MnS) e filtrar pelo `--target`; o que não for da MnS não é aplicado
+nem registrado.
+
+### P46 — O `info.version` é a versão da capa da spec, não a do YAML da MnS (14/dez/2026)
+
+**O que acontece.** O PerfMnS gerado em 14/dez, 23:22 (`perfmns_20261214_232213.yaml`, de
+`28532-i20.md`), saiu com `info.version: 18.2.0`. O oficial do PerfMnS publicado com a
+`28532-i20` é o `TS28532_PerfMnS.yaml` com `version: 18.1.0`, que é a versão que o anexo da
+spec dá para ele. No ProvMnS o erro não aparece, porque a versão dele coincide com a da capa
+(18.2.0).
+
+**De onde vem.** `utils/servers.document_metadata` lê a capa da spec com um LLM e devolve a
+versão do DOCUMENTO (a TS 28.532 V18.2.0). `nodes/loader.py` escreve essa versão em
+`info["version"]`. Mas cada OpenAPI da 28.532 tem a sua própria versão: no anexo, os títulos
+`OpenAPI document "TS28532_<MnS>.yaml"` trazem o YAML de cada MnS com o seu `version:`. Na
+i20: ProvMnS 18.2.0, PerfMnS 18.1.0, HeartbeatNtf 18.1.0, StreamingDataMnS 18.1.0,
+FileDataReportingMnS 18.2.0.
+
+**Efeito.** O documento gerado se apresenta com uma versão que a MnS não tem. Quem compara o
+gerado com o oficial pela versão erra:
+- o `openapi_analysis` deixou de usar o `info.version` do gerado na conferência de versão por
+  causa disso; ele usa `x-ai-generation.rules-bank.source-document`;
+- o número errado aparece lá só como diferença no cabeçalho, que não entra na nota.
+
+**Caminho possível (não decidido).** Tirar a versão do anexo da spec, pela MnS do `--target`,
+quando o anexo traz o YAML. O `openapi_analysis` já faz essa leitura sem LLM, em
+`services/spec_annex.py`. Na `28532-k00` o anexo não traz mais os YAMLs (eles foram para o
+3GPP Forge), e então não há de onde tirar a versão da MnS. Ali é preciso decidir o que gravar:
+a versão da capa, marcada como tal, ou nada.
+
 ---
 
 ## Não são defeitos (registrado para não reabrir)
