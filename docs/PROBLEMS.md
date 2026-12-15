@@ -21,7 +21,12 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-15 (P47 feito: a acusação de "não referenciado" sai para schema que
+Última atualização: 2026-12-15 (lista revisada a pedido do usuário: "Em aberto" só com o que
+precisa ser feito, a MnS obrigatória, a conferência dos consertos de 15/dez e o P25; o resto
+fechado, aceito, fora do escopo ou não é erro, cada um com a observação de quando volta).
+Antes: 2026-12-15 (`required: false` opcional registrado em "Não são defeitos";
+lugar com colchetes nas correções consertado, P44; a chave
+nova com pontos fica como está, de propósito; P47 feito: a acusação de "não referenciado" sai para schema que
 uma regra define, e a correção não o remove; P45 feito: cada erro conhecido diz a sua MnS, e só os da MnS
 gerada são usados; P46 fechado: a versão da capa continua o padrão, e a flag
 `--info-version` escolhe outra; P45: conserto proposto, um campo `mns` por entrada e o filtro
@@ -223,43 +228,50 @@ bancos parciais (29/out), e a análise a marca como "não pedida": fica para dep
 
 ---
 
-## Em aberto (13/dez)
+## Em aberto (15/dez)
 
-Só isto falta. Cada linha tem a entrada própria abaixo; o PLANO diz a ordem. Tudo o mais está
-em "Resolvidos", com o motivo de cada fechamento, ou em "Não são defeitos". "Conferido" quer
-dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
+Só o que realmente precisa ser feito. Revisado em 15/dez, a pedido do usuário: o que não é
+erro, ou já foi feito e conferido, saiu desta lista e está na tabela seguinte, com uma
+observação para o caso de o problema aparecer de novo.
 
-| Item | O que falta | Estado | PLANO |
-|---|---|---|---|
-| P33 | os 7 erros de 11/dez; nenhuma decisão pendente | consertado e conferido (13/dez): nenhum dos 7 está no YAML; falta medir | "Decisões" |
-| P34 | passar `openapi_mapping.references` ao Patcher (o corpo `{}` do `notifyMOICreation`) | feito e conferido (13/dez); falta medir | passo 6.1 |
-| P36 | a edição achar o lugar escrito entre aspas ou sem `{}`; pedidos só de serialização do YAML | feito e conferido (13/dez): sem `$request: {}`; o escritor do YAML põe aspas em todo código e faixa; falta medir | passo 6.2 |
-| P35 | o guia manda `required: true`, e o modelo não escreveu em 2 dos 5 callbacks | feito e conferido (13/dez): `required: true` nos 5; falta medir | passo 6.3 |
-| P15 | a chave do callback: o `$` sai de uma regra explícita do guia, não do exemplo do prompt | feito e conferido (13/dez): `{$request.body#/…}` nos 5, o certo pela norma; falta medir | passo 6.4 |
-| P37 | a conferência rápida compara por posição: `enum`/`required` como conjuntos, parâmetros por (`in`, `name`) | **fechado** (13/dez): é instrumento daqui, testado; não precisa de medição | passo 6.7 |
-| P38 | `servers`: manter o `default` vazio, e a `description` da variável explicar a lacuna | feito e conferido (13/dez); falta medir | passo 6.8 |
-| P40 | erros conhecidos do banco num documento à parte, aplicado sempre | feito e conferido (13/dez): aplicado, e o fim registra que o documento segue os 2; falta medir | passo 6.9 |
-| P31 | as specs citadas como contexto da peça; as buscas em duas fontes, como o rulesbank | feito (13/dez), sonda sem LLM; no log, a 32.158 chega ao `MoiChange`, ao GET e ao `servers`; efeito não medido | passo 6.5 |
-| P39 | regra reprovada pelo banco ia ao descarte pela nota, e a nota era lida do campo errado | feito (13/dez); nesta execução nenhuma regra ficou em disputa (todas `validated`), então não foi exercido | passo 6.6 |
-| **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property`; Validator e correção do Patcher com as regras do lugar; marca dos erros conhecidos e das regras deixadas de fora no bloco de regras; a revisão não lê o `x-ai-generation`; a convenção do membro `object` no guia e a garantia da composição em código. Geração das 16:57: sem as oscilações antigas, a análise deu 205/205 e 232/232, mas a revisão não convergiu por causa do P44. Uma geração e uma análise. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
-| **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
-| P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
-| **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado. **Feito (15/dez)**: campo `mns` obrigatório por entrada e filtro pela MnS alvo, testado sem LLM; falta ver numa geração do PerfMnS | — |
-| P46 | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **fechado (15/dez)**, por decisão do usuário: o padrão continua a versão da capa, e a flag `--info-version` escolhe outro número. Com teste | — |
-| **P47** | o Reflector manda remover um schema que o banco exige (`CmNotificationTypes`, regra 120) porque nada o referencia | **feito (15/dez)**, testado sem LLM: o Reflector não recebe a acusação de "não referenciado" para schema que uma regra define, e a correção não remove esse schema. A causa da afirmação falsa não foi achada | — |
-| P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
-| P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
-| P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
-| P21 | regra de operação anexada a uma operação `keep`/`discard` | latente (só com legado) | "Depois" |
-| P25 | README, NODES.md e docstrings no desenho atual | aberto | "Depois" |
-| P8, P9 | duas checagens determinísticas, como guarda (sem erro em 25/nov nem em 13/dez) | aberto | "Depois" |
+| O que falta | Por quê | PLANO |
+|---|---|---|
+| Tornar a MnS obrigatória na geração | Pedido do usuário (15/dez). Sem `--target`, a geração roda com a MnS vazia: o título cai no da spec, e nenhum erro conhecido é usado (P45) | — |
+| Conferir numa geração os consertos de 15/dez: P45 no PerfMnS; P47 e os colchetes no ProvMnS | Testados só sem LLM. Custa LLM; só com o ok do usuário | passo 7 |
+| P25: README, NODES.md e docstrings no desenho atual | A documentação de apoio descreve o desenho antigo | "Depois" |
 
-Também em aberto, mas não é defeito: a medição é de **uma** execução, de **uma** MnS, com um
-juiz ainda não calibrado por uma pessoa (a calibração é do `openapi_analysis`).
+## Fechados ou fora da lista (15/dez)
+
+Cada linha diz por que saiu e quando volta. A entrada própria de cada um continua abaixo, com o
+histórico.
+
+| Item | Estado | Observação: volta se… |
+|---|---|---|
+| P33 | **fechado**: medido em 14/dez pelo `openapi_analysis` (205 de 205 do oficial certos, 0 errados); nenhum dos 7 erros de 11/dez voltou | uma medição mostrar um dos 7 de novo |
+| P34, P35, P15, P36 | **fechados**: medidos na mesma análise, sem erro; P35 conferido no YAML (`required: true` nos 5 callbacks) | uma medição mostrar o erro de novo |
+| P38 | **fechado**: o `servers` fica no cabeçalho, que a análise não pontua; conferido à mão no YAML de 14/dez (`default` vazio e a lacuna explicada na `description`) | — |
+| P40 | **fechado**: o fim da geração de 14/dez registra que o documento segue os 2 erros conhecidos | o fim disser que o documento não os segue |
+| P37 | **fechado** (13/dez): instrumento daqui, testado | — |
+| P31 | **fechado**: as fontes da busca são as do rulesbank (13/dez), e o documento medido em 14/dez não tem erro | — |
+| P31 (resto) | **não é erro**: a escolha por similaridade no Planner e nas passadas do Reflector sobre o documento é uma ideia de melhoria, sem efeito visto | uma geração mostrar contexto errado num desses nós |
+| P39 | **fechado**: feito e testado; nenhuma geração teve regra em disputa, então não foi exercido | uma regra em disputa for descartada |
+| P41 | **fechado**: as causas de oscilação achadas (`operationId`, `from`, `x-ai-generation`, composição do `Resource`, `CmNotificationTypes`) estão consertadas; a última geração não convergiu só por causa do P44 | a revisão oscilar por outra causa |
+| P42 | **fechado** (14/dez): erro conhecido e aceito; resolve-se sozinho | ficar frequente, ou o campo chegar ao documento |
+| P43 | **fechado**: visto nas três gerações de 14/dez | — |
+| P44 | **aceito**, com cuidado, por decisão do usuário: já aconteceu algumas vezes | tirar media types do documento final; o caminho está na entrada |
+| P45 | **feito** (15/dez): cada erro conhecido diz a sua MnS; a conferência numa geração está em "Em aberto" | o aviso falso voltar |
+| P46 | **fechado** (15/dez): a versão da capa é o padrão, e `--info-version` escolhe outra | — |
+| P47 | **feito** (15/dez); a causa de o Reflector ter dito "não tem regra" não foi achada; a conferência está em "Em aberto" | um schema definido por regra sumir do documento |
+| P28 | **não é erro**: a errata do usuário é uma função planejada e adiada | quando o usuário decidir fazê-la (PLANO, passo 3) |
+| P21 | **fora do escopo**: só acontece com documento legado, e o projeto não usa legado | o legado passar a ser usado |
+| P8, P9 | **não são erro**: duas checagens de guarda; o erro que elas pegariam nunca apareceu | o erro aparecer numa geração |
+
+Também não é defeito: a medição é de **uma** execução, de **uma** MnS, com um juiz ainda não
+calibrado por uma pessoa (a calibração é do `openapi_analysis`).
 
 ---
 
-## P8 — Convenção de nomes entre chave de callback e nome de schema
+## P8 — Convenção de nomes entre chave de callback e nome de schema — não é erro (15/dez)
 
 **Estado:** aberto, não iniciado.
 **Origem:** `openapi_rulesbank/docs/problems/02_Problems_ProvMnS_LEGACY_ate_20261107.txt` §3.7, verificado lá contra
@@ -292,7 +304,7 @@ continua útil como guarda e fica para depois (PLANO, "Depois").
 
 ---
 
-## P9 — `$ref` de resposta de erro apontando para o schema de sucesso
+## P9 — `$ref` de resposta de erro apontando para o schema de sucesso — não é erro (15/dez)
 
 **Estado:** a origem foi eliminada no banco; a checagem daqui não foi iniciada.
 (Não confundir com o "P9" do rulesbank, que é o conserto dessa mesma origem.)
@@ -324,7 +336,7 @@ outro schema de sucesso; a análise não acusa nada disso. A checagem fica para 
 **Estado (11/dez):** dos achados de 10/nov só P21 e P25 seguem abertos. P17–P20, P22–P24 e
 P26 estão em Resolvidos, com a nota de origem do grupo.
 
-### P21 — Regra anexada a uma operação `keep`/`discard` nunca é escrita
+### P21 — Regra anexada a uma operação `keep`/`discard` nunca é escrita — fora do escopo (15/dez)
 
 **Estado (11/dez):** aberto, latente (só com legado; as execuções rodam sem). Com o P32, a
 Phase C e a Phase B2 saíram, e as peças de schema, segurança e callback são escritas por conta
@@ -367,7 +379,7 @@ conferido de novo.
 
 ---
 
-## P28 — O generator não tem errata do usuário
+## P28 — O generator não tem errata do usuário — não é erro, adiado (15/dez)
 
 *Era o grupo P27–P29; P27 e P29 estão em Resolvidos (11/dez).*
 
@@ -427,7 +439,7 @@ vale sempre.
 
 ---
 
-## P31 — O contexto que os modelos recebem é, em boa parte, errado ou ruído
+## P31 — O contexto que os modelos recebem é, em boa parte, errado ou ruído — fechado (15/dez)
 
 *Era o grupo P30–P32; P30 e P32 estão em Resolvidos (11/dez).*
 
@@ -495,7 +507,7 @@ entregas para 118 regras; o mesmo schema a 3 ou 4 chamadas), e o documento intei
 
 ## P33–P38 — A execução de 25/nov medida pelo `openapi_analysis` (11/dez/2026)
 
-### P33 — O resultado da medição e os 7 erros
+### P33 — O resultado da medição e os 7 erros — fechado (15/dez)
 
 **Estado:** medido (11/dez). Os 7 erros têm causa achada; os consertos estão no PLANO, passo
 6. Os números estão em "Execução de referência".
@@ -551,7 +563,7 @@ investigação de cada uma):
 5. **`servers` com `default` vazio** (P38) — **decidida (11/dez): manter o vazio, com a lacuna
    explicada na `description` da variável.** Detalhe no P38.
 
-### P34 — O Patcher não recebe o schema que a regra nomeia em `references`
+### P34 — O Patcher não recebe o schema que a regra nomeia em `references` — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido: a linha `references` no bloco da regra (PLANO, passo 6, "Feito em 13/dez"). *Antes: aberto (11/dez), causa achada no código.*
 
@@ -567,7 +579,7 @@ acertou o `$ref` pelo texto da regra ou pela cláusula; no `notifyMOICreation` e
 qualquer MnS. O conserto é passar `references` no bloco da regra, como os outros campos do
 mapeamento.
 
-### P35 — `requestBody.required`: o guia manda, o modelo não escreveu em 2 callbacks
+### P35 — `requestBody.required`: o guia manda, o modelo não escreveu em 2 callbacks — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido (`utils/request_body.py`). Decidido em 11/dez (decisão 3 do P33, ajustada pelo usuário): **o código do Patcher
 completa `required: true`; o Reflector e o Validator não cobram o campo** (PLANO, passo 6.3). *O diagnóstico de antes ("sem regra, a decidir") estava errado.*
@@ -600,7 +612,7 @@ Validator não cobram esse campo: o código o garante, e uma rodada de correçã
 compensa. Determinístico e geral. Os erros 4 e 5 deixam de depender do P36 (o 3 depende do P34
 e, pelo laço, do P36).
 
-### P15 (reaberto 11/dez) — A chave do callback: o `$` vinha do exemplo do prompt
+### P15 (reaberto 11/dez) — A chave do callback: o `$` vinha do exemplo do prompt — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido. Decidido em 11/dez (decisão 2 do P33): **com `$`, por regra explícita no guia.** A
 fazer (PLANO, passo 6.4). A entrada antiga do P15 está em Resolvidos, no P11–P16.
@@ -632,7 +644,7 @@ qualquer expressão. Teste: o texto do guia chega à peça de callback; uma regr
 com `$` dão a mesma instrução. **O custo:** o documento fica diferente da convenção de fato do
 3GPP nesse ponto.
 
-### P36 — A correção não acha o lugar quando o Validator o escreve diferente
+### P36 — A correção não acha o lugar quando o Validator o escreve diferente — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido: o código acha a chave com aspas ou sem as chaves; os pedidos de serialização são descartados pelos prompts (ver a nota no PLANO, passo 6, sobre as aspas dos códigos de status). *Antes: aberto (11/dez).* **É o conserto de maior efeito do passo 6:** na rodada 1 a
 revisão pediu exatamente as correções dos erros 3, 4 e 5 (o `$ref` do corpo do
@@ -657,7 +669,7 @@ A forma do conserto (o código reconhecer a chave existente com ou sem aspas/cha
 Validator receber as chaves exatas do lugar; descartar pedidos de serialização) se decide no
 passo 6, com teste.
 
-### P37 — A conferência rápida diverge dos critérios do analysis
+### P37 — A conferência rápida diverge dos critérios do analysis — fechado (13/dez)
 
 **Estado:** feito (13/dez): conjuntos e (`in`, `name`); no YAML de 25/nov, 77% → 88% de contrato (só ordem; não é medida). Decidido em 11/dez (decisão 4 do P33). O propósito do
 módulo já está escrito na docstring de `eval/comparison.py` (11/dez).
@@ -677,7 +689,7 @@ contrário. Por isso dá 77% no YAML de 25/nov, quando a análise dá 97,6%; qua
 diferença é ordem. Os dois indicadores não se contradizem: o da conferência rápida mede outra
 coisa. Ou ela passa a comparar como o analysis, ou deixa de ser citada como número.
 
-### P38 — `servers` com `default` vazio nas variáveis
+### P38 — `servers` com `default` vazio nas variáveis — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido (`explain_empty_defaults`). Decidido em 11/dez (decisão 5 do P33): **manter o `default` vazio e explicar a lacuna
 na `description` da variável.** A fazer (PLANO, passo 6.8). Fica fora do placar do analysis,
@@ -729,7 +741,7 @@ Também fora do placar, e **não é defeito** pelos `RULES` do analysis (prosa):
 
 ## P39 — A nota das regras do banco (13/dez/2026)
 
-### P39 — Regra reprovada pelo banco é descartada pela nota, e a nota é lida do campo errado
+### P39 — Regra reprovada pelo banco é descartada pela nota, e a nota é lida do campo errado — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido: sem `drop`; a nota lida de `reflector_score`; o modelo registra a decisão sobre cada regra em revisão (`disputed`).
 
@@ -761,7 +773,7 @@ raciocínio; a aprovada continua `ok`. A nota é lida de `reflector_score`, acei
 
 ## P40 — Os erros conhecidos do banco (13/dez/2026)
 
-### P40 — Erros conhecidos do banco: um documento à parte, aplicado sempre
+### P40 — Erros conhecidos do banco: um documento à parte, aplicado sempre — fechado (15/dez)
 
 **Estado:** feito (13/dez), não medido. Formato confirmado pelo usuário (13/dez): estruturado e
 aplicado pelo código, em `known_errors/ts_28532.yaml` (detalhe no PLANO, passo 6, "Feito em 13/dez").
@@ -805,7 +817,7 @@ sozinha.
 
 ## P41–P44 — A geração de 13/dez e a investigação do laço (13–14/dez/2026)
 
-### P41 — O laço de correção oscila e não converge
+### P41 — O laço de correção oscila e não converge — fechado (15/dez)
 
 **O que acontece.** Em 3 rodadas, a correção desfaz e refaz os mesmos lugares, e termina com 1
 correção pendente (`Routing → done with 1 fix(es) outstanding`):
@@ -1069,14 +1081,14 @@ US$ 0,115.
 
   - Isso faz o total do gerado e o "igual ao oficial" variarem entre execuções. Para comparar
     gerações, o número que vale é o lado do oficial (205 de 205).
-  - Para estabilizar, uma convenção no guia ou uma normalização em código fixaria o
-    `required` dos parâmetros que não são de path. Não decidido.
+  - Não é defeito, e nada será mudado (15/dez, decisão do usuário). A análise está em "Não
+    são defeitos".
 
 **Estado (14/dez).** O `operationId`, o `from`, o `x-ai-generation` e a composição do
 `Resource` não oscilaram mais. A revisão ainda não converge sempre: na geração das 16:57, o
 que impediu foi o P44. Foi uma geração e uma análise.
 
-### P42 — O Patcher escreve `disputed` dentro da operação
+### P42 — O Patcher escreve `disputed` dentro da operação — fechado (14/dez)
 
 **O que acontece.** Na peça PUT, as duas tentativas devolveram o campo `disputed` **dentro** da
 operação (`paths./{className}={id}.put.disputed`), não no campo da resposta. A checagem de forma
@@ -1097,7 +1109,7 @@ mais e não muda o documento. Não aconteceu em nenhuma das sondas de 13/dez. A 
 desconhecida. Se voltar a aparecer com frequência, ou se algum dia o campo chegar ao documento,
 ele reabre.
 
-### P43 — O custo gravado no YAML não inclui o fim da execução
+### P43 — O custo gravado no YAML não inclui o fim da execução — fechado (15/dez)
 
 **O que acontece.** O valor gravado não está errado, mas está incompleto: é o custo até a
 última gravação do YAML. O bloco `x-ai-generation.usage` registra 57 chamadas e US$ 0,175, mas a
@@ -1122,7 +1134,7 @@ tokens (o OpenRouter traz em todas). Teste: `tests/unit/test_run_total.py` (uma 
 custos de 24/nov, 25/nov e 13/dez continuam mínimos, porque foram gravados antes.
 
 
-### P44 — O Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto
+### P44 — O Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto — aceito (14/dez)
 
 **O que acontece.** Em 2 de 40 chamadas da bancada do PATCH (13/dez), incluindo uma com o
 código antigo, e numa sonda inteira (com1), o Reflector acusou que
@@ -1173,7 +1185,29 @@ Os dois foram reproduzidos sem LLM, chamando direto a função que aplica as edi
   não é encontrado, mas o mesmo lugar escrito com ponto, sem colchetes, é;
 - `…requestBody.content.application/vnd.3gpp.json-patch+json`, uma chave nova com pontos,
   também não é criado.
-### P45 — Os erros conhecidos valem por spec, não por MnS (14/dez/2026)
+
+**Colchetes: consertado (15/dez), testado sem LLM.** É erro de verdade, mas só do endereço
+que a revisão escreve, não do documento.
+- **Na norma e no oficial não há colchetes.** A chave do callback é
+  `'{request.body#/notificationRecipientAddress}'`, entre aspas só porque começa com `{`
+  (TS 28.532 i20, linhas 11716 a 11884; oficial do ProvMnS, linhas 88 a 172). O `$` que o
+  gerado tem a mais é o P15, decidido.
+- **Os colchetes vêm do Reflector e do Validator,** que escrevem o endereço de uma chave com
+  pontos à moda do JSONPath: `notifyMOICreation['{$request.body#/…}']`. O código dividia esse
+  endereço nos pontos e não achava a chave, então toda correção legítima dentro de um callback
+  escrita desse jeito se perdia.
+- `nodes/patcher.py`: `place_steps(where)` transforma `['chave']` ou `["chave"]` num passo
+  entre aspas antes de dividir nos pontos. O `_locate` junta os pedaços da chave, e o
+  `_key_in` tira as aspas (P36). Um índice de lista, como `oneOf[0]`, continua como era.
+- Usada nos três lugares que dividem um endereço: `_set_at`, a remoção em
+  `_apply_corrections` e `known_errors._place`.
+- Testes: `tests/unit/test_bracket_places.py`, 7 testes. Um deles aplica o endereço do log de
+  14/dez ao YAML daquela geração e é pulado quando o YAML não está na máquina. Os 269 testes
+  passam.
+
+**A chave nova com pontos continua sem conserto, de propósito.** Hoje essa falha impede que a
+troca errada de media type do P44 seja aplicada. Ela só deve ser consertada junto com o P44.
+### P45 — Os erros conhecidos valem por spec, não por MnS (14/dez/2026) — feito (15/dez)
 
 **O que acontece.** Na geração do PerfMnS de 14/dez, 23:22 (`perfmns_20261214_232213.yaml`,
 banco de 7/nov `rules_bank_28532-i20_full_20261107_144516.json`, `28532-i20.md`,
@@ -1245,7 +1279,7 @@ usada.
 - **Falta:** ver numa geração do PerfMnS que o aviso e o registro falso sumiram. Custa LLM; só
   com o ok do usuário.
 
-### P46 — O `info.version` é a versão da capa da spec, não a do YAML da MnS (14/dez/2026)
+### P46 — O `info.version` é a versão da capa da spec, não a do YAML da MnS (14/dez/2026) — fechado (15/dez)
 
 **O que acontece.** O PerfMnS gerado em 14/dez, 23:22 (`perfmns_20261214_232213.yaml`, de
 `28532-i20.md`), saiu com `info.version: 18.2.0`. O oficial do PerfMnS publicado com a
@@ -1287,7 +1321,7 @@ a versão da capa, marcada como tal, ou nada.
   - `nodes/loader.py`: a função `_set_info_version`, chamada por `_seed_final_openapi`.
 - **Testes:** `tests/unit/test_info_version.py`, 6 testes sem LLM. Os 252 testes passam.
 
-### P47 — O Reflector manda remover um schema que o banco exige, por não ser referenciado (14/dez/2026)
+### P47 — O Reflector manda remover um schema que o banco exige, por não ser referenciado (14/dez/2026) — feito (15/dez)
 
 **O que acontece.** Na geração de 14/dez, 16:57 (`run_provmns_20261214_165721.log`), rodada 3:
 - a checagem estrutural do Reflector acusou `components.schemas.CmNotificationTypes`:
@@ -1344,6 +1378,28 @@ outro caminho. O schema continua sendo gerado; o que muda é que a revisão não
 ---
 
 ## Não são defeitos (registrado para não reabrir)
+
+**`required: false` escrito ou omitido nos parâmetros que não são de path (15/dez).**
+- **O que se viu:** entre execuções, o gerador às vezes escreve `required: false` nos
+  parâmetros de query e às vezes o omite:
+
+  | Execução | GET | DELETE |
+  |---|---|---|
+  | 13/dez | omite | escreve |
+  | 14/dez, 16:42 | escreve | omite |
+  | 14/dez, 16:57 | escreve | escreve |
+
+- **Por que não é defeito:** no OpenAPI 3.0, o `required` de um parâmetro que não é de path é
+  opcional e vale `false` quando omitido (Parameter Object, Fixed Fields). As duas formas
+  dizem a mesma coisa. O oficial escreve `required: false` no GET.
+- **O que a análise fez com isso:**
+  - omitido, o campo entra como "omitido no gerado, mesmo significado";
+  - escrito, entra como "igual ao oficial";
+  - nos dois casos conta como certo: 205 de 205 do oficial em 13/dez e em 14/dez.
+- **O único efeito é no total do lado do gerado,** que conta só o que o gerado escreve: 227 em
+  13/dez e 232 em 14/dez, com os mesmos 100%. Para comparar gerações, o número que vale é o lado
+  do oficial.
+- **Decisão do usuário:** não fixar a forma, nem no guia nem em código.
 
 **`default` e `4XX` + `5XX` na mesma operação — preferência do usuário (12/nov).**
 Histórico: até 09/nov eu contava `4XX`/`5XX` no lugar de `default` como convenção; em

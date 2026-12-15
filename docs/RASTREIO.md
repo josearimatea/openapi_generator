@@ -1655,3 +1655,25 @@ continua sendo gerado, e o que muda é que a revisão não o apaga. As duas part
 juntas, porque se completam. A acusação de "não referenciado" sai para um schema que uma regra
 define, porque ela não leva a nenhuma correção válida. E a correção desfaz a remoção de um
 schema assim, caso o modelo a peça por outro caminho.
+
+O lugar com colchetes foi consertado. Na geração das 16:57, a falha tinha impedido 10 queixas
+falsas, mas é erro de verdade: a revisão escreve assim as chaves com pontos, e qualquer
+correção legítima num callback escrita desse jeito se perdia. A chave nova com pontos ficou
+como está, de propósito, porque hoje é essa falha que segura a troca errada de media type do
+P44.
+
+O usuário pediu para conferir os colchetes na norma e no oficial. Nenhum dos dois tem: a chave
+do callback é `'{request.body#/notificationRecipientAddress}'`, entre aspas porque começa com
+`{`. Os colchetes só existem nos endereços que a revisão escreve, à moda do JSONPath. Sobre o
+`required: false`, o usuário notou que, sendo opcional, aquilo nem devia ter virado problema.
+Ficou registrado em "Não são defeitos", com a análise.
+
+## 15/dez/2026 — a lista de problemas fica só com o que precisa ser feito
+
+O usuário notou que a lista "Em aberto" misturava erros com coisas que não eram erro: uma
+ideia de melhoria (a escolha por similaridade do P31), um problema que só existe com legado
+(P21, e o projeto não usa legado), duas checagens de guarda que nunca pegaram nada (P8 e P9),
+e itens já medidos que ainda diziam "falta medir" (P33 a P40, medidos pela análise de 14/dez).
+O pedido foi deixar em aberto só o que precisa ser feito e fechar o resto, cada um com uma
+observação de quando volta. Ficaram três: a MnS obrigatória, conferir numa geração os
+consertos de 15/dez e a documentação de apoio (P25).
