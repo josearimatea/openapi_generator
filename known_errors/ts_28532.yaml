@@ -9,6 +9,12 @@
 # Uma entrada só entra com a evidência: a decisão que a julgou, o texto
 # normativo e o oficial como confirmação. Nunca pela spec sozinha.
 #
+# Cada entrada TEM de dizer a MnS a que pertence, no campo `mns` (por exemplo,
+# `mns: ProvMnS`; para mais de uma, uma lista: `mns: [ProvMnS, PerfMnS]`). Uma spec
+# define várias MnS, e o gerador só usa as entradas da MnS que está gerando
+# (--target). Uma entrada sem `mns` NÃO é usada: fica de fora, com um aviso no log
+# (PROBLEMS P45).
+#
 # Ações:
 #   remove_value — tira `value` da lista em `where` (sem a lista, se ela esvaziar);
 #   remove       — tira o que está em `where`;
@@ -18,6 +24,7 @@ spec_number: "28532"
 
 entries:
   - id: moichange-required-value
+    mns: ProvMnS
     where: components.schemas.MoiChange.required
     action: remove_value
     value: value
@@ -32,6 +39,7 @@ entries:
       official: "required: [notificationId, op, path] (ProvMnS, Rel-18)"
 
   - id: patchitem-required-value
+    mns: ProvMnS
     where: components.schemas.PatchItem.required
     action: remove_value
     value: value

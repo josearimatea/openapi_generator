@@ -12,6 +12,12 @@ project in known_errors/ (data/inputs/ is not versioned), chosen by the number
 of the specification being generated and always read: the user passes nothing.
 The code is generic; nothing here names a schema.
 
+A specification defines several management services, so every entry names the
+one(s) it belongs to in `mns` (a name or a list), and only the entries of the
+service being generated are used. An entry without `mns` is NOT used: it is
+left out with a warning, so that no entry applies to every service by mistake
+(PROBLEMS P45). A run that names no service uses none.
+
   - applied after the Patcher has placed every piece, before the review, and
     again after every round of corrections, so no edit brings an error back;
   - the Validator writes no fix at a place an entry corrects;
@@ -40,13 +46,32 @@ def known_errors_path(spec_number: str, directory: Optional[str] = None) -> Path
     return Path(directory or KNOWN_ERRORS_DIR) / f"ts_{spec_number}.yaml"
 
 
-def load_known_errors(spec_number: str, directory: Optional[str] = None) -> List[Dict[str, Any]]:
-    """The entries for one specification; [] when it has no document.
+def _entry_services(entry: Dict[str, Any]) -> List[str]:
+    """The services an entry names in `mns`, lower-cased; [] when it names none."""
+    named = entry.get("mns")
+    if isinstance(named, str):
+        named = [named]
+    if not isinstance(named, list):
+        return []
+    return [str(name).strip().lower() for name in named if str(name).strip()]
+
+
+def load_known_errors(
+    spec_number: str, mns: str = "", directory: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """The entries of one specification for one service; [] when there are none.
 
     An entry missing `id`, `where`, a known `action`, or its evidence is left
-    out with a warning: an entry only counts with the evidence behind it.
+    out with a warning: an entry only counts with the evidence behind it. So is
+    an entry that names no service in `mns`. An entry of another service is
+    left out quietly (counted in the log): it is right, just not for this run.
+    The service is compared without case, as --target is typed.
     """
     if not spec_number:
+        return []
+    target = (mns or "").strip().lower()
+    if not target:
+        logger.info("Known errors → no target service given; none used")
         return []
     path = known_errors_path(spec_number, directory)
     if not path.exists():
@@ -58,14 +83,24 @@ def load_known_errors(spec_number: str, directory: Optional[str] = None) -> List
                        f"not {spec_number}; not used")
         return []
     entries = []
+    other_services = 0
     for entry in document.get("entries") or []:
         if not (isinstance(entry, dict) and entry.get("id") and entry.get("where")
                 and entry.get("action") in ACTIONS and entry.get("evidence")):
             logger.warning(f"Known errors → entry left out (needs id, where, action, evidence): {entry}")
             continue
+        services = _entry_services(entry)
+        if not services:
+            logger.warning(f"Known errors → entry {entry['id']!r} left out: it names no "
+                           f"service in `mns`, so it is not known to whom it applies")
+            continue
+        if target not in services:
+            other_services += 1
+            continue
         entries.append(entry)
     logger.info(f"Known errors → {len(entries)} entr{'y' if len(entries) == 1 else 'ies'} "
-                f"for TS {spec_number}")
+                f"for TS {spec_number}, {mns.strip()}"
+                + (f" ({other_services} of other services not used)" if other_services else ""))
     return entries
 
 

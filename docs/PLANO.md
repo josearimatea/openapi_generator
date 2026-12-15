@@ -315,7 +315,8 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
    `CmNotificationTypes` não é referenciado, e o Validator mandou removê-lo, embora a regra 120
    o defina. Não aplicado só porque as rodadas acabaram. Causa não confirmada. Caminho possível
    no PROBLEMS, P47; nada decidido.
-6. **P45, erros conhecidos por spec e não por MnS — conserto proposto (15/dez), não feito.**
+6. **P45, erros conhecidos por spec e não por MnS — feito (15/dez), testado sem LLM.** Falta
+   ver numa geração do PerfMnS (custa LLM). Era assim a proposta:
    Um campo obrigatório `mns` em cada entrada; `load_known_errors` filtra pela MnS alvo
    (`target_mns`), e uma entrada sem `mns` fica de fora com aviso. Testes sem LLM; depois, uma
    geração do PerfMnS para conferir, com o ok do usuário. Detalhe no PROBLEMS, P45.

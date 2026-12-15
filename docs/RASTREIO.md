@@ -1644,3 +1644,8 @@ Sobre o P46, a versão errada do PerfMnS, a proposta era ler a versão de cada M
 spec. Mas essa versão só existe no YAML oficial do anexo, que o gerador não lê de propósito, e
 a k00 nem traz mais os YAMLs. O usuário decidiu manter a versão da capa, como já era, e dar
 uma flag, `--info-version`, para quem quiser outro número. Com isso o problema fecha.
+
+O P45 foi feito como proposto. O usuário pediu que o próprio arquivo de erros conhecidos
+dissesse, no cabeçalho, que cada entrada tem de ter a MnS, senão não é usada. Na mesma
+conversa, ele disse que a MnS a gerar devia ser obrigatória numa geração. Isso não foi feito:
+sem MnS, a geração continua rodando, e nenhum erro conhecido é usado.

@@ -25,7 +25,7 @@ def _doc(required):
 
 
 def test_the_project_document_of_28532_holds_the_two_entries():
-    entries = known.load_known_errors("28532")
+    entries = known.load_known_errors("28532", "ProvMnS")
     assert [e["where"] for e in entries] == ["components.schemas.MoiChange.required",
                                              "components.schemas.PatchItem.required"]
     assert all(e["action"] == "remove_value" and e["value"] == "value" for e in entries)
@@ -33,14 +33,48 @@ def test_the_project_document_of_28532_holds_the_two_entries():
 
 
 def test_a_specification_without_a_document_has_no_entries(tmp_path):
-    assert known.load_known_errors("99999", str(tmp_path)) == []
-    assert known.load_known_errors("") == []
+    assert known.load_known_errors("99999", "ProvMnS", str(tmp_path)) == []
+    assert known.load_known_errors("", "ProvMnS") == []
 
 
 def test_an_entry_without_evidence_is_left_out(tmp_path):
     (tmp_path / "ts_12345.yaml").write_text(
-        'spec_number: "12345"\nentries:\n  - {id: a, where: x.y, action: remove}\n', encoding="utf-8")
-    assert known.load_known_errors("12345", str(tmp_path)) == []
+        'spec_number: "12345"\nentries:\n  - {id: a, mns: ProvMnS, where: x.y, action: remove}\n',
+        encoding="utf-8")
+    assert known.load_known_errors("12345", "ProvMnS", str(tmp_path)) == []
+
+
+def test_the_entries_of_another_service_are_not_used():
+    assert known.load_known_errors("28532", "PerfMnS") == []
+
+
+def test_the_service_is_compared_without_case():
+    assert len(known.load_known_errors("28532", "provmns")) == 2
+
+
+def test_a_run_without_a_service_uses_no_entry():
+    assert known.load_known_errors("28532", "") == []
+
+
+def _one_entry(tmp_path, mns_line):
+    (tmp_path / "ts_12345.yaml").write_text(
+        'spec_number: "12345"\nentries:\n'
+        '  - id: a\n' + mns_line +
+        '    where: x.y\n    action: remove\n    evidence: {decided_by: d}\n', encoding="utf-8")
+
+
+def test_an_entry_without_mns_is_not_used(tmp_path, caplog):
+    _one_entry(tmp_path, "")
+    with caplog.at_level("WARNING"):
+        assert known.load_known_errors("12345", "ProvMnS", str(tmp_path)) == []
+    assert "names no service" in caplog.text
+
+
+def test_an_entry_may_name_several_services(tmp_path):
+    _one_entry(tmp_path, "    mns: [ProvMnS, PerfMnS]\n")
+    assert [e["id"] for e in known.load_known_errors("12345", "PerfMnS", str(tmp_path))] == ["a"]
+    assert [e["id"] for e in known.load_known_errors("12345", "ProvMnS", str(tmp_path))] == ["a"]
+    assert known.load_known_errors("12345", "HeartbeatNtf", str(tmp_path)) == []
 
 
 def test_the_entry_is_applied_and_recorded():

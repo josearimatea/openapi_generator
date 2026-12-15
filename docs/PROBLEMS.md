@@ -21,7 +21,8 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-15 (P46 fechado: a versão da capa continua o padrão, e a flag
+Última atualização: 2026-12-15 (P45 feito: cada erro conhecido diz a sua MnS, e só os da MnS
+gerada são usados; P46 fechado: a versão da capa continua o padrão, e a flag
 `--info-version` escolhe outra; P45: conserto proposto, um campo `mns` por entrada e o filtro
 pela MnS alvo, não feito; P47: o Reflector mandou remover o `CmNotificationTypes`, que a
 regra 120 exige, por não ser referenciado; no P41, as 10 queixas de callback da rodada 1 eram
@@ -242,7 +243,7 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | **P41** | o laço de correção oscila (desfaz e refaz) e não converge em 3 rodadas | **aberto em parte (14/dez)**. Feitos e testados: b2 (`operationId`); Reflector com os parâmetros do path e o filtro de erros conhecidos; frase no guia de `schema_property`; Validator e correção do Patcher com as regras do lugar; marca dos erros conhecidos e das regras deixadas de fora no bloco de regras; a revisão não lê o `x-ai-generation`; a convenção do membro `object` no guia e a garantia da composição em código. Geração das 16:57: sem as oscilações antigas, a análise deu 205/205 e 232/232, mas a revisão não convergiu por causa do P44. Uma geração e uma análise. Erros cometidos com o contexto disponível: aceitos | passo 7.1 |
 | **P42** | o Patcher escreve `disputed` dentro da operação, e a peça esgota as tentativas | **fechado (14/dez)**: erro conhecido e aceito. Resolve-se sozinho (o Assembler tira o campo); causa desconhecida | passo 7.2 |
 | P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
-| **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado. Conserto proposto em 15/dez (campo `mns` por entrada, filtro pela MnS alvo), não feito | — |
+| **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado. **Feito (15/dez)**: campo `mns` obrigatório por entrada e filtro pela MnS alvo, testado sem LLM; falta ver numa geração do PerfMnS | — |
 | P46 | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **fechado (15/dez)**, por decisão do usuário: o padrão continua a versão da capa, e a flag `--info-version` escolhe outro número. Com teste | — |
 | **P47** | o Reflector manda remover um schema que o banco exige (`CmNotificationTypes`, regra 120) porque nada o referencia | **aberto (14/dez)**: uma vez, na rodada 3 das 16:57; não aplicado só porque as rodadas acabaram. A acusação estrutural é antiga (desde `9c41a81`); a confirmação foi nova; causa não confirmada | — |
 | P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
@@ -1224,6 +1225,24 @@ só carrega as da MnS que está gerando.
 
 A solução é genérica: vale para qualquer spec que defina várias MnS, e nada no código nomeia
 uma MnS.
+
+**Feito (15/dez), testado sem LLM.** Como proposto, com uma decisão do usuário: o próprio
+arquivo de erros conhecidos diz no cabeçalho que cada entrada tem de ter o `mns`, senão não é
+usada.
+- `known_errors/ts_28532.yaml`: as duas entradas têm `mns: ProvMnS`. O cabeçalho explica o
+  campo, a lista para várias MnS e que uma entrada sem ele não é usada.
+- `utils/known_errors.py`:
+  - `load_known_errors(spec_number, mns, directory)` devolve só as entradas da MnS, sem
+    diferenciar maiúsculas;
+  - uma entrada sem `mns` fica de fora com aviso;
+  - as de outra MnS ficam de fora e são contadas no log;
+  - sem MnS alvo, nenhuma entrada é usada.
+- `nodes/loader.py`: passa a MnS alvo (`target_mns`).
+- Testes em `tests/unit/test_known_errors.py`: o PerfMnS não recebe nenhuma entrada, o ProvMnS
+  recebe as duas, uma entrada sem `mns` fica de fora, uma entrada pode listar várias MnS, e
+  uma geração sem MnS não usa nenhuma. Os 257 testes passam.
+- **Falta:** ver numa geração do PerfMnS que o aviso e o registro falso sumiram. Custa LLM; só
+  com o ok do usuário.
 
 ### P46 — O `info.version` é a versão da capa da spec, não a do YAML da MnS (14/dez/2026)
 
