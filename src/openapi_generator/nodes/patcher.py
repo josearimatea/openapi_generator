@@ -306,6 +306,23 @@ _INDEX = re.compile(r"\[(\d+)\]")
 _INDEXED_KEY = re.compile(r"(.+?)((?:\[\d+\])+)")
 
 
+_BRACKET_KEY = re.compile(r"""\[(['"])(.+?)\1\]""")
+
+
+def place_steps(where: str) -> List[str]:
+    """The steps of a dotted place, with a key in brackets taken as one quoted step.
+
+    The review writes a key holding dots in brackets, as JSONPath does —
+    `callbacks.notifyMOICreation['{$request.body#/notificationRecipientAddress}'].post`
+    — and split on dots that key matched nothing: in the run of 14/Dec ten fixes
+    at callbacks were lost that way. `['key']` becomes the step `'key'`, which
+    _locate joins back across its dots and _key_in reads without the quotes. A
+    list index (`oneOf[0]`) is not in quotes and stays as it is.
+    """
+    spelled = _BRACKET_KEY.sub(lambda m: f".{m.group(1)}{m.group(2)}{m.group(1)}", where or "")
+    return [s for s in spelled.split(".") if s]
+
+
 def _unquoted(step: str) -> str:
     """A step of a place without the quotes YAML writes around some keys."""
     step = step.strip()
@@ -847,7 +864,7 @@ def _set_at(document: Dict[str, Any], where: str, value: Any) -> bool:
     two callbacks — so something new and deep is written by setting its
     parent with the content inside the value.
     """
-    segments = [s for s in where.split(".") if s]
+    segments = place_steps(where)
     if not segments:
         return False
     found = _locate(document, segments)
@@ -973,7 +990,7 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
 
     located = []
     for edit in [e for e in corrected.edits if e.action == "remove"]:
-        found = _locate(updated, [s for s in edit.where.split(".") if s])
+        found = _locate(updated, place_steps(edit.where))
         if found is not None:
             located.append((edit.where, found))
         else:

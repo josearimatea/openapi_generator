@@ -105,9 +105,9 @@ def load_known_errors(
 
 
 def _place(document: Dict[str, Any], where: str):
-    from openapi_generator.nodes.patcher import _locate  # the edits' own resolver
+    from openapi_generator.nodes.patcher import _locate, place_steps  # the edits' own resolver
 
-    return _locate(document, [s for s in where.split(".") if s])
+    return _locate(document, place_steps(where))
 
 
 def _follows(document: Dict[str, Any], entry: Dict[str, Any]) -> Optional[bool]:
