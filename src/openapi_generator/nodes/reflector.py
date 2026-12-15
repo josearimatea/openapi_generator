@@ -744,6 +744,36 @@ def _as_rule_gaps(
     return out
 
 
+_UNREFERENCED = "nothing in the document references this schema"
+
+
+def _without_unreferenced_rule_schemas(
+    problems: List[Dict[str, str]],
+    rules_bank: Dict[str, Any],
+) -> List[Dict[str, str]]:
+    """Drop "nothing references this schema" for a schema some rule defines (P47).
+
+    A rule defining a schema is satisfied by the schema being defined, whether
+    or not anything references it (the prompt says so, and the official
+    documents declare such public types). For those schemas the candidate can
+    lead to no valid fix, only to a removal of what the bank asks for. A schema
+    no rule defines is still reported, as invented, by its own check.
+    """
+    from openapi_generator.utils.reference_gaps import rule_schemas
+
+    defined = rule_schemas(rules_bank)
+    kept = []
+    for p in problems:
+        where = p.get("where", "")
+        name = where[len("components.schemas."):] if where.startswith("components.schemas.") else ""
+        if p.get("problem") == _UNREFERENCED and name in defined:
+            logger.debug(f"Reflector → structural candidate at {where} dropped: a rule defines "
+                         f"this schema, and an unreferenced schema a rule defines is not a problem")
+            continue
+        kept.append(p)
+    return kept
+
+
 def _invented_schema_candidates(
     document: Dict[str, Any],
     rules_bank: Dict[str, Any],
@@ -831,8 +861,9 @@ def reflector_node(state: dict, llm=None, retriever=None) -> Dict[str, Any]:
                     f"{len(validity)} problem(s)")
     rules_bank = state.get("rules_bank") or {}
     legacy = state.get("legacy_openapi")
-    structural = (_as_rule_gaps(_as_declared_gaps(_structural_checks(document), rules_bank),
-                                rules_bank, legacy)
+    structural = (_as_rule_gaps(_as_declared_gaps(
+                      _without_unreferenced_rule_schemas(_structural_checks(document), rules_bank),
+                      rules_bank), rules_bank, legacy)
                   + _invented_schema_candidates(document, rules_bank, legacy)
                   + composition_check(document, rules_bank)[0]
                   + keyword_property_problems(document, rules_bank)

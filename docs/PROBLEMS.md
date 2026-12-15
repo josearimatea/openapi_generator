@@ -21,7 +21,8 @@ com o histórico em `03_…` (congelado em 09/nov) e nos legados `01_…` e `02_
 arquivo de 02/nov, não atualizada: a fonte é este. Os itens do `openapi_analysis`
 (A.x) estão em `openapi_analysis/docs/PROBLEMS.md`.
 
-Última atualização: 2026-12-15 (P45 feito: cada erro conhecido diz a sua MnS, e só os da MnS
+Última atualização: 2026-12-15 (P47 feito: a acusação de "não referenciado" sai para schema que
+uma regra define, e a correção não o remove; P45 feito: cada erro conhecido diz a sua MnS, e só os da MnS
 gerada são usados; P46 fechado: a versão da capa continua o padrão, e a flag
 `--info-version` escolhe outra; P45: conserto proposto, um campo `mns` por entrada e o filtro
 pela MnS alvo, não feito; P47: o Reflector mandou remover o `CmNotificationTypes`, que a
@@ -245,7 +246,7 @@ dizer visto no YAML de 13/dez, sem o analysis; só a medição fecha.
 | P44 | o Reflector troca os media types `3gpp-…` pelos `vnd.3gpp.…` do texto (a TS 28.532 se contradiz) | **aceito (14/dez)** como erro conhecido, **com cuidado**: aconteceu na geração das 16:57 (tirou os media types por uma rodada e impediu a convergência), e já foram algumas vezes. Pode ser preciso resolver no futuro | passo 7.4 |
 | **P45** | os erros conhecidos valem por spec, não por MnS: os do ProvMnS foram aplicados ao PerfMnS | **aberto (14/dez)**: visto na geração do PerfMnS das 23:22 (aviso falso e registro falso no `x-ai-generation.known-errors`); o documento não foi alterado. **Feito (15/dez)**: campo `mns` obrigatório por entrada e filtro pela MnS alvo, testado sem LLM; falta ver numa geração do PerfMnS | — |
 | P46 | o `info.version` é a versão da capa da spec, não a do YAML da MnS | **fechado (15/dez)**, por decisão do usuário: o padrão continua a versão da capa, e a flag `--info-version` escolhe outro número. Com teste | — |
-| **P47** | o Reflector manda remover um schema que o banco exige (`CmNotificationTypes`, regra 120) porque nada o referencia | **aberto (14/dez)**: uma vez, na rodada 3 das 16:57; não aplicado só porque as rodadas acabaram. A acusação estrutural é antiga (desde `9c41a81`); a confirmação foi nova; causa não confirmada | — |
+| **P47** | o Reflector manda remover um schema que o banco exige (`CmNotificationTypes`, regra 120) porque nada o referencia | **feito (15/dez)**, testado sem LLM: o Reflector não recebe a acusação de "não referenciado" para schema que uma regra define, e a correção não remove esse schema. A causa da afirmação falsa não foi achada | — |
 | P43 | o custo gravado no YAML não incluía o que vem depois da última gravação | consertado (13/dez), com teste; visto nas três gerações de 14/dez (`Finish → run total` no log) | passo 7.3 |
 | P28 | a errata do usuário: as escolhas dele e os problemas do banco que ele achar (os erros conhecidos vão no P40) | adiado | passo 3 |
 | P31 (resto) | contexto por similaridade no Planner e nas passadas do Reflector sobre o documento (as fontes já são as certas desde 13/dez; a escolha por similaridade continua) | aberto em parte, sem efeito medido | "Depois" |
@@ -1323,6 +1324,22 @@ perderia um schema que o banco exige.
 **Caminho possível (não decidido).** Em código e genérico: a checagem estrutural não acusa
 como "não referenciado" um schema que uma regra do banco define, como `_as_rule_gaps` já faz
 para os `$ref` sem alvo; e a correção não remove um schema que uma regra define.
+
+**Feito (15/dez), testado sem LLM, por decisão do usuário.** As duas partes, que se
+completam: a primeira tira o gatilho, a segunda segura o caso de o modelo pedir a remoção por
+outro caminho. O schema continua sendo gerado; o que muda é que a revisão não o apaga.
+- **`nodes/reflector.py`:** `_without_unreferenced_rule_schemas` tira o candidato "nothing in
+  the document references this schema" quando uma regra do banco define o schema
+  (`rule_schemas`). Os outros candidatos no mesmo schema continuam. Um schema sem regra
+  continua acusado como inventado, pela checagem própria.
+- **`nodes/patcher.py`:** em `_apply_corrections`, depois da garantia da composição, uma
+  remoção de schema que uma regra define é desfeita, com aviso no log. Uma edição dentro do
+  schema continua passando.
+- **Testes:** `tests/unit/test_rule_schema_kept.py`, 5 testes. Os 262 testes passam.
+- **Conferido nos documentos reais:** no de 13/dez e no de 14/dez, 16:57, o único candidato
+  estrutural era o do `CmNotificationTypes`, e ele sai.
+- **O que não se resolve:** a causa de o Reflector ter afirmado "não tem regra" com a regra
+  120 no bloco. O conserto tira o gatilho e impede o dano, mas não explica a afirmação.
 
 ---
 

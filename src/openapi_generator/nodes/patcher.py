@@ -1011,6 +1011,19 @@ def _apply_corrections(state: dict, llm, retriever) -> Dict[str, Any]:
         logger.info(f"Patcher → edits to {where} undone: they misassembled its composition "
                     "(the schema's own keys beside the oneOf/anyOf)")
 
+    # No edit removes a schema a rule of the bank defines (P47). The review once
+    # took "nothing references it" for "invented" and asked for the removal;
+    # such a schema is what the bank asks for, referenced or not.
+    from openapi_generator.utils.reference_gaps import rule_schemas
+    schemas_before = (document.get("components") or {}).get("schemas") or {}
+    schemas_after = (updated.get("components") or {}).get("schemas") or {}
+    for name in sorted(rule_schemas(rules_bank)):
+        if name in schemas_before and name not in schemas_after:
+            restored = (updated.setdefault("components", {})).setdefault("schemas", {})
+            restored[name] = copy.deepcopy(schemas_before[name])
+            logger.warning(f"Patcher → removal of components.schemas.{name} undone: a rule of "
+                           "the bank defines this schema")
+
     # No edit renames an operation: the name was settled when the operation
     # was built, and a renaming round invites the next one to rename it back
     # (P41).

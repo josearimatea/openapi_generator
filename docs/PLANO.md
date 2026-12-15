@@ -310,7 +310,8 @@ confirmada (no código e nos três logs), e foi consertado em 13/dez.
    rodada e voltaram na seguinte, e a revisão não convergiu. Continua aceito, por decisão do
    usuário, mas com cuidado: já aconteceu algumas vezes, e pode ser preciso resolver no futuro.
    O caminho, se for resolver, está no PROBLEMS, P44.
-5. **P47, o Reflector manda remover um schema que o banco exige — aberto (15/dez).** Na
+5. **P47, o Reflector manda remover um schema que o banco exige — feito (15/dez), testado sem
+   LLM:** a acusação sai na origem, e a correção não remove o schema. Era assim: Na
    rodada 3 das 16:57, a segunda passada confirmou a acusação estrutural de que o
    `CmNotificationTypes` não é referenciado, e o Validator mandou removê-lo, embora a regra 120
    o defina. Não aplicado só porque as rodadas acabaram. Causa não confirmada. Caminho possível

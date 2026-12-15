@@ -1649,3 +1649,9 @@ O P45 foi feito como proposto. O usuário pediu que o próprio arquivo de erros 
 dissesse, no cabeçalho, que cada entrada tem de ter a MnS, senão não é usada. Na mesma
 conversa, ele disse que a MnS a gerar devia ser obrigatória numa geração. Isso não foi feito:
 sem MnS, a geração continua rodando, e nenhum erro conhecido é usado.
+
+No P47, o usuário perguntou se o conserto era não gerar o schema. Era o contrário: o schema
+continua sendo gerado, e o que muda é que a revisão não o apaga. As duas partes foram feitas
+juntas, porque se completam. A acusação de "não referenciado" sai para um schema que uma regra
+define, porque ela não leva a nenhuma correção válida. E a correção desfaz a remoção de um
+schema assim, caso o modelo a peça por outro caminho.
