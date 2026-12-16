@@ -376,6 +376,65 @@ passo 6, item 5.
    prompts listados; as respostas de erro postas de lado chegam ao Patcher só com errata; o
    corte de 16.000 caracteres.
 
+## Padronização das pastas de insumo (15/dez) — feito neste repo: `legacy/` → `official/`
+
+Registrado a pedido do usuário, nas discussões do `openapi_experiments`; o mesmo item está nos
+planos dos outros três repos.
+
+O mesmo tipo de arquivo tem um nome diferente em cada repo do workspace (conferido em 15/dez nos
+quatro; o `openapi_chatbotUI` e o `qdrant_3gpp_rag` não têm pasta própria desses arquivos):
+
+| O que é | rulesbank | generator | analysis | experiments |
+|---|---|---|---|---|
+| YAML oficial da 3GPP | `data/inputs/yamls/` | `data/inputs/legacy/<MnS>/` | `data/inputs/reference/<MnS>/` | `data/inputs/<id>/reference/<MnS>/` |
+| norma OpenAPI (OAS) | `data/references/openapi_reference/` | — | — | — |
+| spec 3GPP em markdown | `data/inputs/3gpp/md/` | `data/inputs/3gpp/` | `data/inputs/specs/` | `data/inputs/<id>/specs/` |
+
+**Decidido (usuário, 15/dez):** `reference` fica para a **norma OpenAPI**, como já está no código
+do rulesbank (`OPENAPI_REFERENCE_DIR`; o `qdrant_3gpp_rag` também cita esse caminho num teste).
+O nome da pasta diz **o que o arquivo é**, não o papel dele: o mesmo ProvMnS 17.7.0 é "legado" no
+generator e "gabarito" no analysis; o papel é dado pela flag do CLI (`--legacy-openapi`,
+`--legacy-yaml`) ou pelo manifesto do experimento.
+
+**Proposta:** `official/<MnS>/` para os YAMLs oficiais da 3GPP nos quatro repos.
+
+**A decidir (vale para os quatro, decidir uma vez):**
+1. o generator passa de `legacy/` a `official/`, ou fica `legacy/` (lá o nome não conflita com a
+   norma);
+2. o rulesbank passa de `yamls/` a `official/`;
+3. os nomes dos arquivos seguem o padrão do analysis, `TS<spec>_<MnS>_v<versão>.yaml`, em todos;
+4. a pasta das specs ganha um nome só nos quatro (ex.: `specs/`).
+
+**Feito neste repo (15/dez), por decisão do usuário: só o item 1, a pasta `legacy/` passou a
+`official/`.** O usuário pediu que mudasse só o que era padronização de pasta, sem lógica. Os
+itens 2 a 4 (a pasta do rulesbank, os nomes dos arquivos e a pasta das specs) não foram
+feitos aqui.
+- `data/inputs/legacy/` foi movida para `data/inputs/official/`, com as subpastas por MnS. A
+  pasta não é versionada.
+- `config/paths.py`: `INPUTS_LEGACY_DIR` virou `INPUTS_OFFICIAL_DIR`. O `TEST_LEGACY_PATH`
+  aponta para a pasta nova e continua sem a subpasta `ProvMnS/`, quebrado como antes: corrigir
+  isso não fazia parte do pedido.
+- Os 5 testes, o texto do notebook `test_loader` e o exemplo do docstring de `main.py`.
+- Os 273 testes passam; os 45 dos 5 arquivos que leem o YAML oficial rodaram, nenhum pulado.
+
+Documentos históricos (RASTREIO, problemas, logs de run) citam os caminhos antigos e não são
+reescritos: a mudança é anotada no RASTREIO quando for feita.
+
+**O que muda aqui, se a pasta passar a `official/`** (item 1):
+- `config/paths.py`: `INPUTS_LEGACY_DIR` e `TEST_LEGACY_PATH`. O `TEST_LEGACY_PATH` já está
+  quebrado hoje: aponta para `legacy/rel_17_TS28532_ProvMnS.yaml`, sem a subpasta `ProvMnS/` onde
+  o arquivo está;
+- o exemplo do docstring de `main.py` (`--legacy-openapi data/inputs/legacy.yaml`);
+- 5 testes que usam `legacy/<MnS>/rel_18_…` como **oficial** (`test_document_shape.py`,
+  `test_openapi_validity.py`, `test_composition_check.py`, `test_reference_gaps.py`,
+  `test_bank_gaps.py`) e 3 notebooks (`test_planner`, `test_patcher` pelo `TEST_LEGACY_PATH`;
+  `test_loader` no texto);
+- se o item 3 passar: os 4 arquivos `rel_17_…`/`rel_18_…` viram `TS28532_<MnS>_v<versão>.yaml`,
+  e os testes acima mudam junto;
+- o item "YAML legado como contexto", em "Depois", cita `data/inputs/legacy/ProvMnS/…`.
+
+A flag `--legacy-openapi` fica: ela diz o papel do arquivo.
+
 ## Depois
 
 Sem ordem fixa; nenhum tem efeito medido na execução de 25/nov.
@@ -395,7 +454,7 @@ Sem ordem fixa; nenhum tem efeito medido na execução de 25/nov.
     (24/nov, 25/nov, 13/dez) são todos sem legado, e o P21 está latente por isso.
   - **A decidir antes de fazer:** hoje o legado é a **base** do documento (o ponto de partida),
     não só contexto; se fica assim, ou se passa a ser contexto lido pelos nós, é escolha do
-    usuário. E como medir: com `data/inputs/legacy/ProvMnS/rel_17_TS28532_ProvMnS.yaml` como
+    usuário. E como medir: com `data/inputs/official/ProvMnS/rel_17_TS28532_ProvMnS.yaml` como
     legado. O `rel_18_…` da mesma pasta é o próprio alvo e nunca entra como legado (copiaria a
     resposta).
   - **No rulesbank (conferido em 13/dez, nada mudado lá):** `--legacy-yaml` está implementado.

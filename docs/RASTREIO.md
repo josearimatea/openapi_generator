@@ -1684,3 +1684,11 @@ prática o `--target` é obrigatório. O P25 também foi feito. O README e o NOD
 descreviam o commit inicial, com os nós como stubs e um laço de nova tentativa por operação
 que não existe mais. O `.env.example` dizia que o RAG era opcional, mas desde 13/dez a geração
 para sem ele. Duas notas de configuração ficaram como estão, porque não causam erro.
+
+## 15/dez/2026 — a pasta dos YAMLs oficiais passa a `official/`
+
+A padronização das pastas entre os repos (PLANO) foi decidida pelo usuário para este repo: os
+YAMLs oficiais da 3GPP ficam em `data/inputs/official/<MnS>/`, não mais em `legacy/`. O nome da
+pasta diz o que o arquivo é; o papel de legado vem da flag `--legacy-openapi`, que fica. Só a
+pasta mudou, sem lógica: os nomes dos arquivos e a pasta das specs ficaram como estavam. Os
+documentos de antes desta data citam o caminho antigo.
