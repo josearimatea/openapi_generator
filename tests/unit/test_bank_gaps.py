@@ -131,7 +131,7 @@ def test_a_serialisation_as_stated_passes():
 
 
 def test_the_official_document_matches_every_serialisation_the_bank_states():
-    official = ROOT / "data/inputs/legacy/ProvMnS/rel_18_TS28532_ProvMnS.yaml"
+    official = ROOT / "data/inputs/official/ProvMnS/rel_18_TS28532_ProvMnS.yaml"
     if not (BANK_0911.exists() and official.exists()):
         pytest.skip("the bank of 09/Nov or the official document is not here")
     bank = json.loads(BANK_0911.read_text(encoding="utf-8"))

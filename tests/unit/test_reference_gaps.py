@@ -20,7 +20,7 @@ from openapi_generator.utils.reference_gaps import (
 ROOT = Path(__file__).resolve().parents[2]
 RUN_2009 = ROOT / "data/outputs/test_pipeline/provmns_20260920_184338.yaml"
 BANK_1509 = ROOT / "data/inputs/rules/ProvMnS/rules_bank_28532-i20_full_20260915_214107.json"
-OFFICIAL = ROOT / "data/inputs/legacy/ProvMnS/rel_18_TS28532_ProvMnS.yaml"
+OFFICIAL = ROOT / "data/inputs/official/ProvMnS/rel_18_TS28532_ProvMnS.yaml"
 BANK_1811 = (ROOT.parent / "openapi_rulesbank/data/outputs/rules_bank/ProvMnS/Final_rules"
              / "rules_bank_28532-i20_full_20261118_201117.json")
 

@@ -38,8 +38,8 @@ def _valid_document():
 
 
 @pytest.mark.parametrize("name", [
-    "data/inputs/legacy/ProvMnS/rel_18_TS28532_ProvMnS.yaml",
-    "data/inputs/legacy/PerfMnS/rel_18_TS28532_PerfMnS.yaml",
+    "data/inputs/official/ProvMnS/rel_18_TS28532_ProvMnS.yaml",
+    "data/inputs/official/PerfMnS/rel_18_TS28532_PerfMnS.yaml",
 ])
 def test_the_published_documents_are_valid(name):
     assert validity_problems(_load(name)) == []

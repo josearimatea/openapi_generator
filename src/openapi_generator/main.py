@@ -24,7 +24,7 @@ Usage:
 
     python -m openapi_generator.main \\
         --spec-doc spec.md --rules-bank rb.json \\
-        --legacy-openapi data/inputs/legacy.yaml \\
+        --legacy-openapi data/inputs/official/ProvMnS/rel_17_TS28532_ProvMnS.yaml \\
         --output out.yaml
 """
 

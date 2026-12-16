@@ -11,7 +11,7 @@ from openapi_generator.prompts.patcher_prompts import patcher_prompt, piece_task
 from openapi_generator.utils.composition_check import composition_check, split_members
 
 ROOT = Path(__file__).resolve().parents[2]
-OFFICIAL = ROOT / "data/inputs/legacy/ProvMnS/rel_18_TS28532_ProvMnS.yaml"
+OFFICIAL = ROOT / "data/inputs/official/ProvMnS/rel_18_TS28532_ProvMnS.yaml"
 BANK_1811 = (ROOT.parent / "openapi_rulesbank/data/outputs/rules_bank/ProvMnS/Final_rules"
              / "rules_bank_28532-i20_full_20261118_201117.json")
 

@@ -67,8 +67,8 @@ def test_a_schema_directly_under_components_is_kept_out():
 
 
 @pytest.mark.parametrize("name", [
-    "data/inputs/legacy/ProvMnS/rel_18_TS28532_ProvMnS.yaml",
-    "data/inputs/legacy/PerfMnS/rel_18_TS28532_PerfMnS.yaml",
+    "data/inputs/official/ProvMnS/rel_18_TS28532_ProvMnS.yaml",
+    "data/inputs/official/PerfMnS/rel_18_TS28532_PerfMnS.yaml",
 ])
 def test_a_published_document_passes_untouched(name):
     path = ROOT / name
